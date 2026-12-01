@@ -1,5 +1,5 @@
 import { InputManager } from "./input.js";
-import { ObjectManager } from "./object-manager.js";
+import { ObjectManager } from "./objectManager.js";
 import { Renderer } from "./renderer.js";
 
 export const GAME_STATES = Object.freeze({

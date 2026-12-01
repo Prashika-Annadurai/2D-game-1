@@ -11,6 +11,14 @@ export class ObjectManager {
     if (!(object instanceof GameObject)) {
       throw new TypeError("ObjectManager can only register GameObject instances.");
     }
+    if (
+      !(
+        (typeof object.id === "string" && object.id.trim().length > 0) ||
+        (typeof object.id === "number" && Number.isFinite(object.id))
+      )
+    ) {
+      throw new TypeError("GameObject must have a valid unique ID.");
+    }
     if (this.#objects.has(object.id)) {
       throw new Error(`A game object with id "${object.id}" is already registered.`);
     }
@@ -24,8 +32,20 @@ export class ObjectManager {
     return this.#objects.get(id) ?? null;
   }
 
+  hasObject(id) {
+    return this.#objects.has(id);
+  }
+
+  getAllObjects() {
+    return Array.from(this.#objects.values());
+  }
+
   removeObject(id) {
     return this.#objects.delete(id);
+  }
+
+  clear() {
+    this.#objects.clear();
   }
 
   update(deltaTime) {

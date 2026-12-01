@@ -16,7 +16,7 @@ project root/
 │   ├── input.js
 │   ├── gameObject.js
 │   ├── sprite.js
-│   ├── object-manager.js
+│   ├── objectManager.js
 │   ├── physics.js
 │   ├── collision.js
 │   ├── optics.js
@@ -39,7 +39,8 @@ project root/
 - `gameObject.js` defines reusable objects with identity, transform, visibility,
   active status, opacity, and lifecycle methods.
 - `sprite.js` draws scalable, rotatable Canvas placeholder sprites.
-- `object-manager.js` registers, retrieves, updates, and renders game objects.
+- `objectManager.js` registers, retrieves, checks, lists, removes, clears,
+  updates, and renders game objects.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for mirrors, prisms, and light rays.
