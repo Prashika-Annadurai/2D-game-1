@@ -19,6 +19,7 @@ project root/
 │   ├── objectManager.js
 │   ├── opticalDevice.js
 │   ├── deviceInteraction.js
+│   ├── opticalNetwork.js
 │   ├── physics.js
 │   ├── collision.js
 │   ├── optics.js
@@ -48,6 +49,8 @@ project root/
   and Canvas placeholders without optical calculations.
 - `deviceInteraction.js` selects optical devices through the existing input
   manager and rotates the selected device with the arrow keys.
+- `opticalNetwork.js` manages device-to-device connections and draws their
+  underwater-themed visual links behind the devices.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for mirrors, prisms, and light rays.
@@ -76,6 +79,11 @@ the existing `PLAYING` update path.
 `game.objectManager` is the registry for future gameplay objects. It updates
 active objects and renders visible ones after the reef background; it starts
 empty, so no test objects appear in the game scene.
+
+`game.opticalNetwork` stores connections between registered active optical
+devices. It draws subtle curved links between their current attachment points,
+so links follow device movement and rotation without implementing light
+propagation.
 
 `game.input` exposes `isKeyPressed()`, `wasKeyPressed()`, `wasKeyReleased()`,
 mouse-button state and edge-event queries, and `getMousePosition()`. Key

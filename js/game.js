@@ -1,6 +1,7 @@
 import { InputManager } from "./input.js";
 import { ObjectManager } from "./objectManager.js";
 import { DeviceInteraction } from "./deviceInteraction.js";
+import { OpticalNetwork } from "./opticalNetwork.js";
 import { Renderer } from "./renderer.js";
 
 export const GAME_STATES = Object.freeze({
@@ -50,6 +51,7 @@ export class Game {
       this.objectManager,
       this.input,
     );
+    this.opticalNetwork = new OpticalNetwork(this.objectManager);
   }
 
   get state() {
@@ -112,11 +114,13 @@ export class Game {
 
     this.deviceInteraction.update(deltaTime);
     this.objectManager.update(deltaTime);
+    this.opticalNetwork.update();
     this.renderer.update(deltaTime);
   }
 
   render() {
     this.renderer.render();
+    this.opticalNetwork.render(this.renderer.context);
     this.objectManager.render(this.renderer.context);
   }
 
