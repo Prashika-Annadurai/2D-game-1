@@ -20,6 +20,7 @@ project root/
 │   ├── opticalDevice.js
 │   ├── deviceInteraction.js
 │   ├── opticalNetwork.js
+│   ├── lightRay.js
 │   ├── physics.js
 │   ├── collision.js
 │   ├── optics.js
@@ -51,6 +52,8 @@ project root/
   manager and rotates the selected device with the arrow keys.
 - `opticalNetwork.js` manages device-to-device connections and draws their
   underwater-themed visual links behind the devices.
+- `lightRay.js` defines reusable, glowing directional rays that can be managed
+  and rendered as regular game objects.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for mirrors, prisms, and light rays.
