@@ -5,7 +5,7 @@ A single-screen HTML5 Canvas game scaffold built with vanilla JavaScript ES modu
 ## Project structure
 
 ```text
-bioluminescent-reef/
+project root/
 ├── index.html
 ├── css/
 │   └── style.css
@@ -32,17 +32,18 @@ bioluminescent-reef/
 - `main.js` locates the canvas and starts the game.
 - `game.js` owns game initialization and lifecycle coordination.
 - `renderer.js` owns the 2D canvas context and clearing.
-- `input.js` is reserved for keyboard and pointer input.
-- `physics.js` is reserved for beam and crystal physics.
+- `input.js` is reserved for keyboard and mouse input.
+- `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
-- `optics.js` is reserved for mirrors, prisms, and light propagation.
-- `levels.js` declares the planned five-level count; level data is not defined yet.
-- `hud.js` is reserved for interface and feedback.
+- `optics.js` is reserved for mirrors, prisms, and light rays.
+- `levels.js` holds five ordered configuration records with difficulty metadata.
+- `hud.js` is reserved for the game interface and feedback.
 - `audio.js` is reserved for sound management.
 
 The feature modules are intentionally empty until their systems are specified.
-No gameplay mechanics, level data, external assets, or third-party dependencies
-are included in this scaffold.
+Level records contain only structural metadata; level content and gameplay
+logic are not implemented. No external assets or third-party dependencies are
+included in this scaffold.
 
-Serve this directory over HTTP when testing in a browser so the ES modules load
-consistently.
+Serve the project root over HTTP when testing in a browser so the ES modules
+load consistently.
