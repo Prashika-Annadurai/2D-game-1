@@ -99,6 +99,10 @@ export class DeviceInteraction {
     return this;
   }
 
+  clearSelection() {
+    this.#setSelectedDevice(null);
+  }
+
   update(deltaTime) {
     if (!Number.isFinite(deltaTime) || deltaTime < 0) {
       throw new RangeError("Interaction delta time must be non-negative.");

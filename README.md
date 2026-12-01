@@ -21,6 +21,7 @@ project root/
 │   ├── deviceInteraction.js
 │   ├── opticalNetwork.js
 │   ├── lightRay.js
+│   ├── firstLightLevel.js
 │   ├── physics.js
 │   ├── collision.js
 │   ├── optics.js
@@ -54,11 +55,14 @@ project root/
   underwater-themed visual links behind the devices.
 - `lightRay.js` defines reusable, glowing directional rays that can be managed
   and rendered as regular game objects.
+- `firstLightLevel.js` builds the first playable mirror-and-crystal puzzle and
+  calculates its geometric reflection and target hit.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
-- `optics.js` is reserved for mirrors, prisms, and light rays.
+- `optics.js` is reserved for reusable optical utilities beyond the first
+  level's geometric reflection.
 - `levels.js` holds five ordered configuration records with difficulty metadata.
-- `hud.js` is reserved for the game interface and feedback.
+- `hud.js` renders the first level objective, scene labels, and state overlays.
 - `audio.js` is reserved for sound management.
 
 ## Game loop and state
@@ -79,9 +83,9 @@ subtle light rays, plant sway, glow pulses, and deterministic particles on top.
 Environmental animation time advances through `renderer.update(deltaTime)` in
 the existing `PLAYING` update path.
 
-`game.objectManager` is the registry for future gameplay objects. It updates
-active objects and renders visible ones after the reef background; it starts
-empty, so no test objects appear in the game scene.
+`game.objectManager` updates active objects and renders visible objects after
+the reef background. The first light level registers its source, mirror, target,
+and two ray segments when the game initializes.
 
 `game.opticalNetwork` stores connections between registered active optical
 devices. It draws subtle curved links between their current attachment points,
@@ -97,12 +101,17 @@ frame, and focus loss clears held inputs.
 During `PLAYING`, click a visible active optical device to select it; clicking
 empty Canvas space deselects it. `ArrowLeft` and `ArrowRight` rotate the selected
 device anticlockwise and clockwise at the configurable default speed of pi
-radians per second.
+radians per second (the first puzzle uses pi/2 radians per second for finer
+control).
 
-Physics, collision, optical calculations, HUD, and audio systems are
-intentionally unimplemented until their requirements are specified. Level
-records contain only structural metadata; level content and gameplay logic are
-not implemented. No external assets or third-party dependencies are included.
+Press `Enter` to start, `P` to pause/resume, and `R` to restart the first level.
+The source beam intersects the mirror's rotated segment, reflects using its
+actual line orientation, and illuminates the crystal only when the reflected
+ray intersects its target circle.
+
+Physics, crystal balancing, tide barriers, the remaining level content, and
+audio remain unimplemented. No external assets or third-party dependencies are
+included.
 
 Serve the project root over HTTP when testing in a browser so the ES modules
 load consistently.

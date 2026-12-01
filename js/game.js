@@ -1,6 +1,8 @@
 import { InputManager } from "./input.js";
 import { ObjectManager } from "./objectManager.js";
 import { DeviceInteraction } from "./deviceInteraction.js";
+import { FirstLightLevel } from "./firstLightLevel.js";
+import { HUD } from "./hud.js";
 import { OpticalNetwork } from "./opticalNetwork.js";
 import { Renderer } from "./renderer.js";
 
@@ -42,14 +44,17 @@ export class Game {
   #initialized = false;
   #running = false;
   #lastTimestamp = null;
+  #level = null;
 
   constructor(canvas) {
     this.renderer = new Renderer(canvas);
+    this.hud = new HUD(canvas.width, canvas.height);
     this.input = new InputManager(canvas);
     this.objectManager = new ObjectManager();
     this.deviceInteraction = new DeviceInteraction(
       this.objectManager,
       this.input,
+      { rotationSpeed: Math.PI / 2 },
     );
     this.opticalNetwork = new OpticalNetwork(this.objectManager);
   }
@@ -64,6 +69,10 @@ export class Game {
     }
 
     this.input.initialize();
+    this.#level = new FirstLightLevel(
+      this.objectManager,
+      this.renderer.canvas,
+    );
     this.render();
     this.#initialized = true;
     return true;
@@ -116,12 +125,26 @@ export class Game {
     this.objectManager.update(deltaTime);
     this.opticalNetwork.update();
     this.renderer.update(deltaTime);
+
+    if (this.#level.update(deltaTime)) {
+      this.setState(GAME_STATES.LEVEL_COMPLETE);
+    }
   }
 
   render() {
     this.renderer.render();
     this.opticalNetwork.render(this.renderer.context);
     this.objectManager.render(this.renderer.context);
+    if (this.#level) {
+      this.hud.render(this.renderer.context, {
+        state: this.#state,
+        ...this.#level.hudContent,
+      });
+    }
+    this.renderer.canvas.setAttribute(
+      "aria-label",
+      `Bioluminescent Reef, The First Light, ${this.#state.toLowerCase().replace("_", " ")}`,
+    );
   }
 
   #onAnimationFrame = (timestamp) => {
@@ -137,6 +160,8 @@ export class Game {
     );
     this.#lastTimestamp = timestamp;
 
+    this.#handleStateInput();
+
     if (this.#state === GAME_STATES.PLAYING) {
       this.update(deltaTime);
     }
@@ -145,4 +170,44 @@ export class Game {
     this.input.clearFrameEvents();
     requestAnimationFrame(this.#onAnimationFrame);
   };
+
+  #handleStateInput() {
+    const startPressed =
+      this.input.wasKeyPressed("Enter") ||
+      this.input.wasKeyPressed("NumpadEnter") ||
+      this.input.wasKeyPressed("Space");
+    const pausePressed = this.input.wasKeyPressed("KeyP");
+    const restartPressed = this.input.wasKeyPressed("KeyR");
+
+    if (this.#state === GAME_STATES.MENU && startPressed) {
+      this.setState(GAME_STATES.PLAYING);
+      return;
+    }
+
+    if (
+      this.#state === GAME_STATES.PLAYING &&
+      pausePressed
+    ) {
+      this.setState(GAME_STATES.PAUSED);
+      return;
+    }
+
+    if (this.#state === GAME_STATES.PAUSED && (pausePressed || startPressed)) {
+      this.setState(GAME_STATES.PLAYING);
+      return;
+    }
+
+    if (
+      restartPressed &&
+      [GAME_STATES.PLAYING, GAME_STATES.PAUSED, GAME_STATES.LEVEL_COMPLETE].includes(
+        this.#state,
+      )
+    ) {
+      this.#level.reset();
+      this.deviceInteraction.clearSelection();
+      if (this.#state !== GAME_STATES.PLAYING) {
+        this.setState(GAME_STATES.PLAYING);
+      }
+    }
+  }
 }
