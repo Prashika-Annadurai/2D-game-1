@@ -43,6 +43,7 @@ export class HUD {
       labels = [],
       feedback = "",
       stability = null,
+      tide = null,
     },
   ) {
     if (
@@ -60,11 +61,24 @@ export class HUD {
     ) {
       throw new RangeError("HUD stability must be between 0 and 1.");
     }
+    if (
+      tide !== null &&
+      (typeof tide.message !== "string" ||
+        typeof tide.phase !== "string" ||
+        !Number.isFinite(tide.timeRemainingRatio) ||
+        tide.timeRemainingRatio < 0 ||
+        tide.timeRemainingRatio > 1)
+    ) {
+      throw new TypeError("HUD tide status is invalid.");
+    }
 
     context.save();
     try {
       if (stability !== null) {
         this.#drawStabilityMeter(context, stability);
+      }
+      if (tide !== null) {
+        this.#drawTideStatus(context, tide);
       }
 
       context.textAlign = "center";
@@ -119,6 +133,29 @@ export class HUD {
     context.fillRect(24, 39, 180, 12);
     context.fillStyle = isLow ? "#ff8e72" : "#73e3d1";
     context.fillRect(26, 41, 176 * stability, 8);
+  }
+
+  #drawTideStatus(context, tide) {
+    const phaseColors = {
+      open: "#9af4df",
+      warning: "#ffd18b",
+      growing: "#ffc18f",
+      active: "#ff9d8c",
+      retracting: "#a7e8ef",
+    };
+    const color = phaseColors[tide.phase] ?? "#c8f5ed";
+
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.font = "600 12px system-ui, sans-serif";
+    context.fillStyle = "rgba(3, 18, 35, 0.72)";
+    context.fillRect(342, 116, 316, 36);
+    context.fillStyle = color;
+    context.fillText(tide.message, this.width / 2, 128);
+    context.fillStyle = "rgba(4, 24, 39, 0.82)";
+    context.fillRect(402, 140, 196, 5);
+    context.fillStyle = color;
+    context.fillRect(405, 141, 190 * tide.timeRemainingRatio, 3);
   }
 
   #drawStateOverlay(context, { title, instruction }) {

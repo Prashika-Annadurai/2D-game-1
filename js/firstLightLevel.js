@@ -6,6 +6,7 @@ import {
   OPTICAL_DEVICE_TYPES,
 } from "./opticalDevice.js";
 import { CrystalBalance } from "./physics.js";
+import { TideBarrier } from "./tideBarrier.js";
 
 const SOURCE = Object.freeze({ x: 92, y: 300, radius: 17 });
 const BEAM = Object.freeze({
@@ -43,6 +44,20 @@ const OBSTACLES = Object.freeze([
   Object.freeze({ id: "reef-shelf-west", x: 420, y: 350, width: 110, height: 85 }),
   Object.freeze({ id: "reef-shelf-east", x: 710, y: 205, width: 100, height: 80 }),
 ]);
+const TIDE_BARRIERS = Object.freeze([
+  Object.freeze({
+    id: "first-light-tide-barrier",
+    x: 832,
+    y: 125,
+    width: 28,
+    height: 115,
+    openDuration: 10000,
+    warningDuration: 4000,
+    growthDuration: 2500,
+    activeDuration: 3500,
+    retractionDuration: 2000,
+  }),
+]);
 const MAX_REFLECTIONS = 4;
 const MAX_RAY_DISTANCE = 1200;
 const LEVEL_HUD_CONTENT = Object.freeze({
@@ -62,11 +77,22 @@ const LEVEL_HUD_CONTENT = Object.freeze({
       x: CRYSTAL.x,
       y: CRYSTAL.y + CRYSTAL.radius + 22,
     }),
+    ...TIDE_BARRIERS.map((barrier) =>
+      Object.freeze({
+        text: "TIDE GATE",
+        x: barrier.x + barrier.width / 2,
+        y: barrier.y + barrier.height + 19,
+      }),
+    ),
   ]),
 });
 const BLOCKED_HUD_CONTENT = Object.freeze({
   ...LEVEL_HUD_CONTENT,
   feedback: "LIGHT BLOCKED - a calcified reef shelf stopped the beam.",
+});
+const TIDE_BLOCKED_HUD_CONTENT = Object.freeze({
+  ...LEVEL_HUD_CONTENT,
+  feedback: "LIGHT BLOCKED - the calcifying tide gate stopped the beam.",
 });
 const REFLECTION_LIMIT_HUD_CONTENT = Object.freeze({
   ...LEVEL_HUD_CONTENT,
@@ -545,6 +571,7 @@ export class FirstLightLevel {
   #rays = [];
   #mirrors = [];
   #obstacles = [];
+  #tideBarriers = [];
   #crystal;
   #completed = false;
   #hit = false;
@@ -618,6 +645,10 @@ export class FirstLightLevel {
     return [...this.#obstacles];
   }
 
+  get tideBarriers() {
+    return [...this.#tideBarriers];
+  }
+
   get blockedReason() {
     return this.#blockedReason;
   }
@@ -627,9 +658,28 @@ export class FirstLightLevel {
       ? LEVEL_HUD_CONTENT
       : this.#blockedReason === "reflection-limit"
         ? REFLECTION_LIMIT_HUD_CONTENT
-        : BLOCKED_HUD_CONTENT;
+        : this.#blockedReason === "tide-barrier"
+          ? TIDE_BLOCKED_HUD_CONTENT
+          : BLOCKED_HUD_CONTENT;
 
-    return { ...levelContent, stability: this.#balance.stability };
+    const barrier = this.#tideBarriers[0];
+    const phaseLabel = {
+      open: `TIDE OPEN - clear for ${Math.ceil(barrier.phaseTimeRemaining / 1000)}s`,
+      warning: `TIDE WARNING - barrier grows in ${Math.ceil(barrier.phaseTimeRemaining / 1000)}s`,
+      growing: `BARRIER GROWING - ${Math.round(barrier.growthProgress * 100)}%`,
+      active: "BARRIER FULLY GROWN - LIGHT BLOCKED",
+      retracting: "BARRIER RECEDING - partial growth may still block",
+    }[barrier.phase];
+
+    return {
+      ...levelContent,
+      stability: this.#balance.stability,
+      tide: {
+        phase: barrier.phase,
+        message: phaseLabel,
+        timeRemainingRatio: 1 - barrier.phaseProgress,
+      },
+    };
   }
 
   update(deltaTime, tiltInput = 0) {
@@ -673,6 +723,9 @@ export class FirstLightLevel {
     for (const ray of this.#rays) {
       ray.setIntensity(0.9).show().activate();
     }
+    for (const barrier of this.#tideBarriers) {
+      barrier.reset();
+    }
     this.#syncCrystalAndBeam();
     this.#updateRayGeometry();
   }
@@ -706,6 +759,9 @@ export class FirstLightLevel {
         }),
     );
     this.#obstacles = OBSTACLES.map((obstacle) => new ReefObstacle(obstacle));
+    this.#tideBarriers = TIDE_BARRIERS.map(
+      (barrier) => new TideBarrier(barrier),
+    );
     this.#crystal = new CrystalTarget();
 
     for (const object of [
@@ -713,6 +769,7 @@ export class FirstLightLevel {
       this.#beam,
       this.#source,
       ...this.#obstacles,
+      ...this.#tideBarriers,
       this.#crystal,
       ...this.#mirrors,
     ]) {
@@ -804,6 +861,26 @@ export class FirstLightLevel {
         }
       }
 
+      for (const barrier of this.#tideBarriers) {
+        const bounds = barrier.getCollisionBounds();
+        if (!bounds) {
+          continue;
+        }
+
+        const intersection = getRayRectangleIntersection(
+          origin,
+          direction,
+          bounds,
+        );
+        if (
+          intersection &&
+          (intersection.distance > 1e-5 || intersection.startsInside) &&
+          intersection.distance < nearest.distance
+        ) {
+          nearest = { type: "tide-barrier", barrier, ...intersection };
+        }
+      }
+
       for (const mirror of this.#mirrors) {
         if (!mirror.active || visitedMirrors.has(mirror.id)) {
           continue;
@@ -839,6 +916,10 @@ export class FirstLightLevel {
       }
       if (nearest.type === "obstacle") {
         this.#blockedReason = "reef-obstacle";
+        break;
+      }
+      if (nearest.type === "tide-barrier") {
+        this.#blockedReason = "tide-barrier";
         break;
       }
       if (nearest.type !== "mirror") {

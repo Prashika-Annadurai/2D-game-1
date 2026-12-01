@@ -21,6 +21,7 @@ project root/
 │   ├── deviceInteraction.js
 │   ├── opticalNetwork.js
 │   ├── lightRay.js
+│   ├── tideBarrier.js
 │   ├── firstLightLevel.js
 │   ├── physics.js
 │   ├── collision.js
@@ -55,8 +56,11 @@ project root/
   underwater-themed visual links behind the devices.
 - `lightRay.js` defines reusable, glowing directional rays that can be managed
   and rendered as regular game objects.
+- `tideBarrier.js` provides reusable calcifying barriers with deterministic
+  warning, opening, growth, blocking, and retraction phases.
 - `firstLightLevel.js` builds the first playable puzzle, traces up to four
-  geometric mirror reflections, and checks crystal and reef-obstacle hits.
+  geometric mirror reflections, and checks crystal, reef-obstacle, and tide
+  barrier intersections.
 - `physics.js` simulates the damped balance beam, crystal sliding, stability,
   and fall state.
 - `collision.js` is reserved for collision detection.
@@ -116,10 +120,13 @@ crystal must be illuminated and stable to complete the level; it triggers
 
 The source beam intersects each mirror's rendered reflective surface and
 reflects using that surface's rotated orientation. Opaque reef shelves block
-the path, and the crystal illuminates only when a traced ray segment reaches
-its current target position.
+the path. The calcifying tide gate cycles through a 10-second opening, a
+4-second warning, 2.5 seconds of growth, 3.5 seconds fully grown, and a
+2-second retraction. Partial growth blocks only the portion of the ray path it
+visibly occupies. The crystal illuminates only when a traced ray segment
+reaches its current target position.
 
-Tide barriers, the remaining level content, and audio remain unimplemented.
+The remaining level content and audio remain unimplemented.
 No external assets or third-party dependencies are included.
 
 Serve the project root over HTTP when testing in a browser so the ES modules
