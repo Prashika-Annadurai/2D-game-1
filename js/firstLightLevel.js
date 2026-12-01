@@ -5,8 +5,16 @@ import {
   OPTICAL_DEVICE_INTERACTION_STATUS,
   OPTICAL_DEVICE_TYPES,
 } from "./opticalDevice.js";
+import { CrystalBalance } from "./physics.js";
 
 const SOURCE = Object.freeze({ x: 92, y: 300, radius: 17 });
+const BEAM = Object.freeze({
+  pivotX: 900,
+  pivotY: 218.62,
+  halfLength: 95,
+  thickness: 12,
+});
+const CRYSTAL_CONTACT_OFFSET = BEAM.thickness / 2 + 29 * 0.78;
 const MIRRORS = Object.freeze([
   Object.freeze({
     id: "first-light-mirror",
@@ -25,7 +33,12 @@ const MIRRORS = Object.freeze([
     initialRotation: 0.15,
   }),
 ]);
-const CRYSTAL = Object.freeze({ x: 860, y: 190, radius: 29 });
+const CRYSTAL = Object.freeze({
+  x: BEAM.pivotX,
+  y: BEAM.pivotY - CRYSTAL_CONTACT_OFFSET,
+  radius: 29,
+});
+const COMPLETION_STABILITY = 0.65;
 const OBSTACLES = Object.freeze([
   Object.freeze({ id: "reef-shelf-west", x: 420, y: 350, width: 110, height: 85 }),
   Object.freeze({ id: "reef-shelf-east", x: 710, y: 205, width: 100, height: 80 }),
@@ -34,7 +47,7 @@ const MAX_REFLECTIONS = 4;
 const MAX_RAY_DISTANCE = 1200;
 const LEVEL_HUD_CONTENT = Object.freeze({
   title: "THE FIRST LIGHT",
-  objective: "Use \u2190 / \u2192 to aim each reflective face at the next target.",
+  objective: "Arrows: aim mirrors  |  A / D: tilt the beam",
   labels: Object.freeze([
     Object.freeze({ text: "LIGHT SOURCE", x: SOURCE.x, y: SOURCE.y + 39 }),
     ...MIRRORS.map((mirror, index) =>
@@ -80,6 +93,23 @@ const CRYSTAL_CONTEXT_METHODS = [
   "stroke",
   "fillRect",
   "strokeRect",
+  "arc",
+  "rotate",
+];
+
+const BEAM_CONTEXT_METHODS = [
+  "save",
+  "restore",
+  "translate",
+  "rotate",
+  "fillRect",
+  "strokeRect",
+  "beginPath",
+  "moveTo",
+  "lineTo",
+  "closePath",
+  "fill",
+  "stroke",
   "arc",
 ];
 
@@ -127,6 +157,86 @@ class LightSource extends GameObject {
       context.fill();
       context.strokeStyle = "#55d9f4";
       context.lineWidth = 3;
+      context.stroke();
+    } finally {
+      context.restore();
+    }
+
+    return true;
+  }
+}
+
+class BalanceBeam extends GameObject {
+  constructor() {
+    super({
+      id: "first-light-balance-beam",
+      type: "balance-beam",
+      x: BEAM.pivotX - BEAM.halfLength,
+      y: BEAM.pivotY - BEAM.thickness / 2,
+      width: BEAM.halfLength * 2,
+      height: BEAM.thickness,
+    });
+  }
+
+  render(context) {
+    if (!this.visible) {
+      return false;
+    }
+    if (
+      !context ||
+      BEAM_CONTEXT_METHODS.some((method) => typeof context[method] !== "function")
+    ) {
+      throw new TypeError("Balance beam rendering requires a Canvas 2D context.");
+    }
+
+    context.save();
+    try {
+      context.globalAlpha *= this.active ? 1 : 0.4;
+      context.translate(BEAM.pivotX, BEAM.pivotY);
+      context.rotate(this.rotation);
+      context.fillStyle = "#174b5b";
+      context.fillRect(
+        -BEAM.halfLength,
+        -BEAM.thickness / 2,
+        BEAM.halfLength * 2,
+        BEAM.thickness,
+      );
+      context.strokeStyle = "#8be8e8";
+      context.lineWidth = 2;
+      context.strokeRect(
+        -BEAM.halfLength,
+        -BEAM.thickness / 2,
+        BEAM.halfLength * 2,
+        BEAM.thickness,
+      );
+      context.beginPath();
+      context.moveTo(-BEAM.halfLength * 0.78, 0);
+      context.lineTo(BEAM.halfLength * 0.78, 0);
+      context.strokeStyle = "rgba(204, 255, 246, 0.68)";
+      context.lineWidth = 2;
+      context.stroke();
+    } finally {
+      context.restore();
+    }
+
+    context.save();
+    try {
+      context.globalAlpha *= this.active ? 1 : 0.4;
+      context.beginPath();
+      context.moveTo(BEAM.pivotX, BEAM.pivotY + 2);
+      context.lineTo(BEAM.pivotX - 18, BEAM.pivotY + 34);
+      context.lineTo(BEAM.pivotX + 18, BEAM.pivotY + 34);
+      context.closePath();
+      context.fillStyle = "#123c4b";
+      context.fill();
+      context.strokeStyle = "#75cfd2";
+      context.lineWidth = 2;
+      context.stroke();
+      context.beginPath();
+      context.arc(BEAM.pivotX, BEAM.pivotY, 6, 0, Math.PI * 2);
+      context.fillStyle = "#d5ffff";
+      context.fill();
+      context.strokeStyle = "#69dce5";
       context.stroke();
     } finally {
       context.restore();
@@ -192,6 +302,24 @@ class CrystalTarget extends GameObject {
     this.illuminated = false;
   }
 
+  get centerX() {
+    return this.x + CRYSTAL.radius;
+  }
+
+  get centerY() {
+    return this.y + CRYSTAL.radius;
+  }
+
+  setCenterPosition(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new RangeError("Crystal position must use finite coordinates.");
+    }
+
+    this.x = x - CRYSTAL.radius;
+    this.y = y - CRYSTAL.radius;
+    return this;
+  }
+
   update(deltaTime) {
     this.#pulseTime = (this.#pulseTime + deltaTime / 1000) % (Math.PI * 2);
   }
@@ -218,7 +346,8 @@ class CrystalTarget extends GameObject {
     context.save();
     try {
       context.globalAlpha *= this.active ? 1 : 0.4;
-      context.translate(CRYSTAL.x, CRYSTAL.y);
+      context.translate(this.centerX, this.centerY);
+      context.rotate(this.rotation);
       context.shadowColor = this.illuminated ? "#fff2a1" : "#7befff";
       context.shadowBlur = this.illuminated ? 30 : 10;
       context.beginPath();
@@ -410,7 +539,9 @@ function getCanvasExitDistance(origin, direction, width, height) {
 export class FirstLightLevel {
   #objectManager;
   #canvas;
+  #balance;
   #source;
+  #beam;
   #rays = [];
   #mirrors = [];
   #obstacles = [];
@@ -433,12 +564,26 @@ export class FirstLightLevel {
 
     this.#objectManager = objectManager;
     this.#canvas = canvas;
+    this.#balance = new CrystalBalance({
+      halfBeamLength: BEAM.halfLength,
+      supportHalfWidth: CRYSTAL.radius * 0.42,
+      fallDistance: CRYSTAL.radius,
+    });
     this.#createScene();
+    this.#syncCrystalAndBeam();
     this.#updateRayGeometry();
   }
 
   get completed() {
     return this.#completed;
+  }
+
+  get failed() {
+    return this.#balance.failed;
+  }
+
+  get stability() {
+    return this.#balance.stability;
   }
 
   get mirror() {
@@ -451,6 +596,10 @@ export class FirstLightLevel {
 
   get crystal() {
     return this.#crystal;
+  }
+
+  get beam() {
+    return this.#beam;
   }
 
   get incomingRay() {
@@ -474,26 +623,34 @@ export class FirstLightLevel {
   }
 
   get hudContent() {
-    if (!this.#blockedReason) {
-      return LEVEL_HUD_CONTENT;
-    }
+    const levelContent = !this.#blockedReason
+      ? LEVEL_HUD_CONTENT
+      : this.#blockedReason === "reflection-limit"
+        ? REFLECTION_LIMIT_HUD_CONTENT
+        : BLOCKED_HUD_CONTENT;
 
-    return this.#blockedReason === "reflection-limit"
-      ? REFLECTION_LIMIT_HUD_CONTENT
-      : BLOCKED_HUD_CONTENT;
+    return { ...levelContent, stability: this.#balance.stability };
   }
 
-  update(deltaTime) {
+  update(deltaTime, tiltInput = 0) {
     if (!Number.isFinite(deltaTime) || deltaTime < 0) {
       throw new RangeError("Level delta time must be non-negative.");
     }
-    if (this.#completed) {
-      return true;
+    if (!Number.isFinite(tiltInput) || tiltInput < -1 || tiltInput > 1) {
+      throw new RangeError("Beam tilt input must be between -1 and 1.");
+    }
+    if (this.#completed || this.#balance.failed) {
+      return this.#completed;
     }
 
+    this.#balance.update(deltaTime, tiltInput);
+    this.#syncCrystalAndBeam();
     this.#updateRayGeometry();
-    this.#crystal.illuminated = this.#hit;
-    if (this.#hit) {
+    this.#crystal.illuminated = this.#hit && !this.#balance.isFalling;
+    if (
+      this.#crystal.illuminated &&
+      this.#balance.stability >= COMPLETION_STABILITY
+    ) {
       this.#completed = true;
     }
 
@@ -501,6 +658,7 @@ export class FirstLightLevel {
   }
 
   reset() {
+    this.#balance.reset();
     for (let index = 0; index < this.#mirrors.length; index += 1) {
       this.#mirrors[index].setRotation(MIRRORS[index].initialRotation);
       this.#mirrors[index].setInteractionStatus(
@@ -515,11 +673,13 @@ export class FirstLightLevel {
     for (const ray of this.#rays) {
       ray.setIntensity(0.9).show().activate();
     }
+    this.#syncCrystalAndBeam();
     this.#updateRayGeometry();
   }
 
   #createScene() {
     this.#source = new LightSource();
+    this.#beam = new BalanceBeam();
     this.#rays = Array.from({ length: MAX_REFLECTIONS + 1 }, (_, index) =>
       new LightRay({
         id: `first-light-ray-${index + 1}`,
@@ -550,6 +710,7 @@ export class FirstLightLevel {
 
     for (const object of [
       ...this.#rays,
+      this.#beam,
       this.#source,
       ...this.#obstacles,
       this.#crystal,
@@ -559,12 +720,41 @@ export class FirstLightLevel {
     }
   }
 
+  #syncCrystalAndBeam() {
+    const angle = this.#balance.angle;
+    const position = this.#balance.crystalPosition;
+    const fallOffset = this.#balance.fallOffset;
+    const tangentX = Math.cos(angle);
+    const tangentY = Math.sin(angle);
+    const normalX = Math.sin(angle);
+    const normalY = -Math.cos(angle);
+
+    this.#beam.setRotation(angle);
+    this.#crystal
+      .setCenterPosition(
+        BEAM.pivotX +
+          position * tangentX +
+          CRYSTAL_CONTACT_OFFSET * normalX -
+          fallOffset * normalX,
+        BEAM.pivotY +
+          position * tangentY +
+          CRYSTAL_CONTACT_OFFSET * normalY -
+          fallOffset * normalY,
+      )
+      .setRotation(angle);
+  }
+
   #updateRayGeometry() {
     let origin = { x: SOURCE.x + SOURCE.radius, y: SOURCE.y };
     let direction = 0;
     let usedRayCount = 0;
     let reflectionCount = 0;
     const visitedMirrors = new Set();
+    const target = {
+      x: this.#crystal.centerX,
+      y: this.#crystal.centerY,
+      radius: CRYSTAL.radius,
+    };
     this.#hit = false;
     this.#blockedReason = null;
 
@@ -586,7 +776,7 @@ export class FirstLightLevel {
       const targetIntersection = getRayCircleIntersection(
         origin,
         direction,
-        { x: CRYSTAL.x, y: CRYSTAL.y, radius: CRYSTAL.radius },
+        target,
       );
       if (
         targetIntersection &&

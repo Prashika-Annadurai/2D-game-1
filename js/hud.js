@@ -9,6 +9,10 @@ const STATE_MESSAGES = Object.freeze({
     title: "PAUSED",
     instruction: "Press P or ENTER to resume",
   }),
+  GAME_OVER: Object.freeze({
+    title: "CRYSTAL LOST",
+    instruction: "The crystal fell from the beam. Press R to retry.",
+  }),
   LEVEL_COMPLETE: Object.freeze({
     title: "LEVEL COMPLETE",
     instruction: "The crystal is illuminated. Press R to play again.",
@@ -30,7 +34,17 @@ export class HUD {
     this.height = height;
   }
 
-  render(context, { state, title, objective, labels = [], feedback = "" }) {
+  render(
+    context,
+    {
+      state,
+      title,
+      objective,
+      labels = [],
+      feedback = "",
+      stability = null,
+    },
+  ) {
     if (
       !context ||
       CONTEXT_METHODS.some((method) => typeof context[method] !== "function")
@@ -40,9 +54,19 @@ export class HUD {
     if (typeof title !== "string" || typeof objective !== "string") {
       throw new TypeError("HUD title and objective must be strings.");
     }
+    if (
+      stability !== null &&
+      (!Number.isFinite(stability) || stability < 0 || stability > 1)
+    ) {
+      throw new RangeError("HUD stability must be between 0 and 1.");
+    }
 
     context.save();
     try {
+      if (stability !== null) {
+        this.#drawStabilityMeter(context, stability);
+      }
+
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillStyle = "rgba(3, 18, 35, 0.78)";
@@ -78,6 +102,23 @@ export class HUD {
     } finally {
       context.restore();
     }
+  }
+
+  #drawStabilityMeter(context, stability) {
+    const isLow = stability <= 0.35;
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    context.font = "600 12px system-ui, sans-serif";
+    context.fillStyle = isLow ? "#ffc09f" : "#c8f5ed";
+    context.fillText(
+      isLow ? "STABILITY - LOW" : `STABILITY ${Math.round(stability * 100)}%`,
+      24,
+      28,
+    );
+    context.fillStyle = "rgba(4, 24, 39, 0.8)";
+    context.fillRect(24, 39, 180, 12);
+    context.fillStyle = isLow ? "#ff8e72" : "#73e3d1";
+    context.fillRect(26, 41, 176 * stability, 8);
   }
 
   #drawStateOverlay(context, { title, instruction }) {

@@ -57,7 +57,8 @@ project root/
   and rendered as regular game objects.
 - `firstLightLevel.js` builds the first playable puzzle, traces up to four
   geometric mirror reflections, and checks crystal and reef-obstacle hits.
-- `physics.js` is reserved for crystal and tilting-beam physics.
+- `physics.js` simulates the damped balance beam, crystal sliding, stability,
+  and fall state.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for reusable optical utilities beyond the first
   level's geometric reflection.
@@ -106,14 +107,20 @@ of pi radians per second (the first puzzle uses pi/2 radians per second for
 finer control).
 
 Press `Enter` to start, `P` to pause/resume, and `R` to restart the first level.
+Click a mirror and use the arrow keys to aim it; use `A` and `D` to tilt the
+balance beam left and right. The beam eases back to level when released, while
+gravity and damping move the crystal along its surface. The stability meter
+falls as the crystal moves from the pivot and recovers as it returns. The
+crystal must be illuminated and stable to complete the level; it triggers
+`GAME_OVER` only after sliding off the supported beam edge.
+
 The source beam intersects each mirror's rendered reflective surface and
 reflects using that surface's rotated orientation. Opaque reef shelves block
 the path, and the crystal illuminates only when a traced ray segment reaches
-its target circle.
+its current target position.
 
-Physics, crystal balancing, tide barriers, the remaining level content, and
-audio remain unimplemented. No external assets or third-party dependencies are
-included.
+Tide barriers, the remaining level content, and audio remain unimplemented.
+No external assets or third-party dependencies are included.
 
 Serve the project root over HTTP when testing in a browser so the ES modules
 load consistently.

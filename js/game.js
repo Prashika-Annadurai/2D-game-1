@@ -126,7 +126,13 @@ export class Game {
     this.opticalNetwork.update();
     this.renderer.update(deltaTime);
 
-    if (this.#level.update(deltaTime)) {
+    const tiltInput =
+      Number(this.input.isKeyPressed("KeyD")) -
+      Number(this.input.isKeyPressed("KeyA"));
+    const completed = this.#level.update(deltaTime, tiltInput);
+    if (this.#level.failed) {
+      this.setState(GAME_STATES.GAME_OVER);
+    } else if (completed) {
       this.setState(GAME_STATES.LEVEL_COMPLETE);
     }
   }
@@ -199,7 +205,12 @@ export class Game {
 
     if (
       restartPressed &&
-      [GAME_STATES.PLAYING, GAME_STATES.PAUSED, GAME_STATES.LEVEL_COMPLETE].includes(
+      [
+        GAME_STATES.PLAYING,
+        GAME_STATES.PAUSED,
+        GAME_STATES.LEVEL_COMPLETE,
+        GAME_STATES.GAME_OVER,
+      ].includes(
         this.#state,
       )
     ) {
