@@ -17,6 +17,7 @@ project root/
 │   ├── gameObject.js
 │   ├── sprite.js
 │   ├── objectManager.js
+│   ├── opticalDevice.js
 │   ├── physics.js
 │   ├── collision.js
 │   ├── optics.js
@@ -42,6 +43,8 @@ project root/
   sources and a placeholder when no image is ready.
 - `objectManager.js` registers, retrieves, checks, lists, removes, clears,
   updates, and renders game objects.
+- `opticalDevice.js` defines mirror, prism, and polariscope device identities
+  and Canvas placeholders without optical calculations.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for mirrors, prisms, and light rays.

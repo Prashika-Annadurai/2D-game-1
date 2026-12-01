@@ -1,0 +1,210 @@
+import { GameObject } from "./gameObject.js";
+
+export const OPTICAL_DEVICE_TYPES = Object.freeze({
+  MIRROR: "mirror",
+  PRISM: "prism",
+  POLARISCOPE: "polariscope",
+});
+
+export const OPTICAL_DEVICE_INTERACTION_STATUS = Object.freeze({
+  IDLE: "idle",
+  HOVERED: "hovered",
+  SELECTED: "selected",
+  INTERACTING: "interacting",
+});
+
+const DEVICE_DIMENSIONS = Object.freeze({
+  [OPTICAL_DEVICE_TYPES.MIRROR]: Object.freeze({ width: 76, height: 18 }),
+  [OPTICAL_DEVICE_TYPES.PRISM]: Object.freeze({ width: 56, height: 56 }),
+  [OPTICAL_DEVICE_TYPES.POLARISCOPE]: Object.freeze({ width: 64, height: 64 }),
+});
+
+const CONTEXT_METHODS = [
+  "save",
+  "restore",
+  "translate",
+  "rotate",
+  "beginPath",
+  "moveTo",
+  "lineTo",
+  "closePath",
+  "fill",
+  "stroke",
+  "fillRect",
+  "strokeRect",
+  "arc",
+];
+
+export class OpticalDevice extends GameObject {
+  constructor(options = {}) {
+    const {
+      deviceType = OPTICAL_DEVICE_TYPES.MIRROR,
+      interactionStatus = OPTICAL_DEVICE_INTERACTION_STATUS.IDLE,
+      connectionInfo = null,
+      ...objectOptions
+    } = options;
+
+    if (!Object.hasOwn(DEVICE_DIMENSIONS, deviceType)) {
+      throw new RangeError(`Unsupported optical device type: ${deviceType}`);
+    }
+    if (!Object.values(OPTICAL_DEVICE_INTERACTION_STATUS).includes(interactionStatus)) {
+      throw new RangeError(`Unsupported interaction status: ${interactionStatus}`);
+    }
+
+    const dimensions = DEVICE_DIMENSIONS[deviceType];
+    super({
+      ...objectOptions,
+      type: deviceType,
+      width: objectOptions.width ?? dimensions.width,
+      height: objectOptions.height ?? dimensions.height,
+    });
+
+    this.deviceType = deviceType;
+    this.interactionStatus = interactionStatus;
+    this.connectionInfo = connectionInfo;
+  }
+
+  setInteractionStatus(status) {
+    if (!Object.values(OPTICAL_DEVICE_INTERACTION_STATUS).includes(status)) {
+      throw new RangeError(`Unsupported interaction status: ${status}`);
+    }
+
+    this.interactionStatus = status;
+    return this;
+  }
+
+  render(context) {
+    if (!this.visible || this.opacity === 0) {
+      return false;
+    }
+    if (
+      ![this.x, this.y, this.width, this.height, this.rotation, this.opacity].every(
+        Number.isFinite,
+      ) ||
+      this.width < 0 ||
+      this.height < 0 ||
+      this.opacity < 0 ||
+      this.opacity > 1
+    ) {
+      throw new RangeError("Optical device render properties are invalid.");
+    }
+    if (
+      !context ||
+      CONTEXT_METHODS.some((method) => typeof context[method] !== "function")
+    ) {
+      throw new TypeError("Optical device rendering requires a Canvas 2D context.");
+    }
+
+    context.save();
+    try {
+      context.globalAlpha *= this.opacity;
+      context.translate(this.x + this.width / 2, this.y + this.height / 2);
+      context.rotate(this.rotation);
+
+      switch (this.deviceType) {
+        case OPTICAL_DEVICE_TYPES.MIRROR:
+          this.#drawMirror(context);
+          break;
+        case OPTICAL_DEVICE_TYPES.PRISM:
+          this.#drawPrism(context);
+          break;
+        case OPTICAL_DEVICE_TYPES.POLARISCOPE:
+          this.#drawPolariscope(context);
+          break;
+      }
+    } finally {
+      context.restore();
+    }
+
+    return true;
+  }
+
+  #drawMirror(context) {
+    const halfWidth = this.width / 2;
+    const halfHeight = this.height / 2;
+    const selected =
+      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.SELECTED ||
+      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.INTERACTING;
+
+    context.fillStyle = "#124b67";
+    context.fillRect(-halfWidth, -halfHeight, this.width, this.height);
+    context.strokeStyle = selected ? "#fff0a8" : "#8cf6ff";
+    context.lineWidth = 2;
+    context.strokeRect(-halfWidth, -halfHeight, this.width, this.height);
+
+    context.beginPath();
+    context.moveTo(-halfWidth * 0.68, halfHeight * 0.55);
+    context.lineTo(halfWidth * 0.68, -halfHeight * 0.55);
+    context.strokeStyle = "rgba(228, 255, 255, 0.92)";
+    context.lineWidth = 2;
+    context.stroke();
+  }
+
+  #drawPrism(context) {
+    const halfWidth = this.width / 2;
+    const halfHeight = this.height / 2;
+    const selected =
+      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.SELECTED ||
+      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.INTERACTING;
+
+    context.beginPath();
+    context.moveTo(0, -halfHeight);
+    context.lineTo(halfWidth, halfHeight);
+    context.lineTo(-halfWidth, halfHeight);
+    context.closePath();
+    context.fillStyle = "rgba(93, 220, 239, 0.4)";
+    context.fill();
+    context.strokeStyle = selected ? "#fff0a8" : "#9af8ff";
+    context.lineWidth = 2;
+    context.stroke();
+
+    context.beginPath();
+    context.moveTo(0, -halfHeight * 0.55);
+    context.lineTo(0, halfHeight * 0.7);
+    context.strokeStyle = "rgba(228, 206, 255, 0.9)";
+    context.lineWidth = 2;
+    context.stroke();
+  }
+
+  #drawPolariscope(context) {
+    const halfWidth = this.width / 2;
+    const halfHeight = this.height / 2;
+    const radius = Math.min(halfWidth, halfHeight) * 0.36;
+    const selected =
+      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.SELECTED ||
+      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.INTERACTING;
+
+    context.fillStyle = "#103d5a";
+    context.fillRect(-halfWidth * 0.72, -halfHeight * 0.36, this.width * 0.36, this.height * 0.72);
+    context.fillRect(halfWidth * 0.36, -halfHeight * 0.36, this.width * 0.36, this.height * 0.72);
+    context.strokeStyle = selected ? "#fff0a8" : "#77eaff";
+    context.lineWidth = 2;
+    context.strokeRect(-halfWidth * 0.72, -halfHeight * 0.36, this.width * 0.36, this.height * 0.72);
+    context.strokeRect(halfWidth * 0.36, -halfHeight * 0.36, this.width * 0.36, this.height * 0.72);
+
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.fillStyle = "#0b314b";
+    context.fill();
+    context.strokeStyle = selected ? "#fff0a8" : "#8cf6ff";
+    context.lineWidth = 3;
+    context.stroke();
+
+    context.beginPath();
+    context.arc(0, 0, radius * 0.48, 0, Math.PI * 2);
+    context.fillStyle = "rgba(94, 219, 239, 0.38)";
+    context.fill();
+    context.strokeStyle = "#b8fbff";
+    context.lineWidth = 2;
+    context.stroke();
+
+    context.beginPath();
+    context.moveTo(-radius * 0.72, 0);
+    context.lineTo(radius * 0.72, 0);
+    context.moveTo(0, -radius * 0.72);
+    context.lineTo(0, radius * 0.72);
+    context.strokeStyle = "rgba(225, 251, 255, 0.9)";
+    context.lineWidth = 1.5;
+    context.stroke();
+  }
+}
