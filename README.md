@@ -30,9 +30,9 @@ project root/
 ## Module responsibilities
 
 - `main.js` locates the canvas and starts the game.
-- `game.js` owns game initialization and lifecycle coordination.
-- `renderer.js` owns the 2D canvas context and clearing.
-- `input.js` is reserved for keyboard and mouse input.
+- `game.js` owns game initialization, lifecycle coordination, and the input manager.
+- `renderer.js` owns the 2D canvas context and underwater background rendering.
+- `input.js` tracks keyboard and mouse state independently of rendering and physics.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for mirrors, prisms, and light rays.
@@ -53,10 +53,16 @@ milliseconds, and caps each update step at 100 ms. Updates run only in
 `start()` repeatedly does not create duplicate initialization or animation
 loops.
 
-The feature modules are intentionally empty until their systems are specified.
-Level records contain only structural metadata; level content and gameplay
-logic are not implemented. No external assets or third-party dependencies are
-included in this scaffold.
+`game.input` exposes `isKeyPressed()`, `wasKeyPressed()`, `wasKeyReleased()`,
+mouse-button state and edge-event queries, and `getMousePosition()`. Key
+identifiers use `KeyboardEvent.code`; mouse coordinates are returned in Canvas
+drawing coordinates. Transient key and mouse events clear after each game-loop
+frame, and focus loss clears held inputs.
+
+Physics, collision, optics, HUD, and audio systems are intentionally
+unimplemented until their requirements are specified. Level records contain
+only structural metadata; level content and gameplay logic are not
+implemented. No external assets or third-party dependencies are included.
 
 Serve the project root over HTTP when testing in a browser so the ES modules
 load consistently.

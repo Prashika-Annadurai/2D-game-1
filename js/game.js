@@ -1,3 +1,4 @@
+import { InputManager } from "./input.js";
 import { Renderer } from "./renderer.js";
 
 export const GAME_STATES = Object.freeze({
@@ -41,6 +42,7 @@ export class Game {
 
   constructor(canvas) {
     this.renderer = new Renderer(canvas);
+    this.input = new InputManager(canvas);
   }
 
   get state() {
@@ -52,6 +54,7 @@ export class Game {
       return false;
     }
 
+    this.input.initialize();
     this.render();
     this.#initialized = true;
     return true;
@@ -123,6 +126,7 @@ export class Game {
     }
 
     this.render();
+    this.input.clearFrameEvents();
     requestAnimationFrame(this.#onAnimationFrame);
   };
 }
