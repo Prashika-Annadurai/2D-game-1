@@ -102,7 +102,7 @@ export class Game {
   }
 
   render() {
-    this.renderer.clear();
+    this.renderer.render();
   }
 
   #onAnimationFrame = (timestamp) => {

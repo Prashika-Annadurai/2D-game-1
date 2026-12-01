@@ -10,7 +10,7 @@
 }
 
 body {
-  min-width: 320px;
+  min-width: 1048px;
   min-height: 100vh;
   margin: 0;
   display: grid;
@@ -19,7 +19,7 @@ body {
 }
 
 .game-shell {
-  width: min(100%, 960px);
+  width: 1000px;
 }
 
 h1 {
@@ -31,8 +31,9 @@ h1 {
 
 canvas {
   display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid #28616b;
+  width: 1000px;
+  height: 600px;
+  aspect-ratio: 5 / 3;
+  outline: 1px solid #28616b;
   background: #092733;
 }
