@@ -35,6 +35,18 @@ const CONTEXT_METHODS = [
   "arc",
 ];
 
+function getMirrorSurfacePoints(width, height) {
+  const halfWidth = width / 2;
+  const halfHeight = height / 2;
+
+  return {
+    startX: -halfWidth * 0.68,
+    startY: halfHeight * 0.55,
+    endX: halfWidth * 0.68,
+    endY: -halfHeight * 0.55,
+  };
+}
+
 export class OpticalDevice extends GameObject {
   constructor(options = {}) {
     const {
@@ -62,6 +74,25 @@ export class OpticalDevice extends GameObject {
     this.deviceType = deviceType;
     this.interactionStatus = interactionStatus;
     this.connectionInfo = connectionInfo;
+  }
+
+  getReflectiveSurfaceSegment() {
+    if (this.deviceType !== OPTICAL_DEVICE_TYPES.MIRROR) {
+      throw new TypeError("Only mirrors have a reflective surface segment.");
+    }
+
+    const points = getMirrorSurfacePoints(this.width, this.height);
+    const centerX = this.x + this.width / 2;
+    const centerY = this.y + this.height / 2;
+    const cosine = Math.cos(this.rotation);
+    const sine = Math.sin(this.rotation);
+
+    return {
+      startX: centerX + points.startX * cosine - points.startY * sine,
+      startY: centerY + points.startX * sine + points.startY * cosine,
+      endX: centerX + points.endX * cosine - points.endY * sine,
+      endY: centerY + points.endX * sine + points.endY * cosine,
+    };
   }
 
   setInteractionStatus(status) {
@@ -144,8 +175,9 @@ export class OpticalDevice extends GameObject {
     context.strokeRect(-halfWidth, -halfHeight, this.width, this.height);
 
     context.beginPath();
-    context.moveTo(-halfWidth * 0.68, halfHeight * 0.55);
-    context.lineTo(halfWidth * 0.68, -halfHeight * 0.55);
+    const surface = getMirrorSurfacePoints(this.width, this.height);
+    context.moveTo(surface.startX, surface.startY);
+    context.lineTo(surface.endX, surface.endY);
     context.strokeStyle = "rgba(228, 255, 255, 0.92)";
     context.lineWidth = 2;
     context.stroke();

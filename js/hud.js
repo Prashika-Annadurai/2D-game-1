@@ -30,7 +30,7 @@ export class HUD {
     this.height = height;
   }
 
-  render(context, { state, title, objective, labels = [] }) {
+  render(context, { state, title, objective, labels = [], feedback = "" }) {
     if (
       !context ||
       CONTEXT_METHODS.some((method) => typeof context[method] !== "function")
@@ -58,6 +58,12 @@ export class HUD {
       context.fillStyle = "#d6f7fa";
       for (const label of labels) {
         context.fillText(label.text, label.x, label.y);
+      }
+
+      if (feedback) {
+        context.fillStyle = "#ffd8a1";
+        context.font = "600 14px system-ui, sans-serif";
+        context.fillText(feedback, this.width / 2, 105);
       }
 
       const stateMessage = STATE_MESSAGES[state];

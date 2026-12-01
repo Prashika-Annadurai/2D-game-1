@@ -55,8 +55,8 @@ project root/
   underwater-themed visual links behind the devices.
 - `lightRay.js` defines reusable, glowing directional rays that can be managed
   and rendered as regular game objects.
-- `firstLightLevel.js` builds the first playable mirror-and-crystal puzzle and
-  calculates its geometric reflection and target hit.
+- `firstLightLevel.js` builds the first playable puzzle, traces up to four
+  geometric mirror reflections, and checks crystal and reef-obstacle hits.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for reusable optical utilities beyond the first
@@ -84,8 +84,9 @@ Environmental animation time advances through `renderer.update(deltaTime)` in
 the existing `PLAYING` update path.
 
 `game.objectManager` updates active objects and renders visible objects after
-the reef background. The first light level registers its source, mirror, target,
-and two ray segments when the game initializes.
+the reef background. The first light level registers its source, two mirrors,
+opaque reef shelves, crystal target, and reusable ray segments when the game
+initializes.
 
 `game.opticalNetwork` stores connections between registered active optical
 devices. It draws subtle curved links between their current attachment points,
@@ -99,15 +100,16 @@ drawing coordinates. Transient key and mouse events clear after each game-loop
 frame, and focus loss clears held inputs.
 
 During `PLAYING`, click a visible active optical device to select it; clicking
-empty Canvas space deselects it. `ArrowLeft` and `ArrowRight` rotate the selected
-device anticlockwise and clockwise at the configurable default speed of pi
-radians per second (the first puzzle uses pi/2 radians per second for finer
-control).
+empty Canvas space deselects it. `ArrowLeft` and `ArrowRight` rotate only the
+selected device anticlockwise and clockwise at the configurable default speed
+of pi radians per second (the first puzzle uses pi/2 radians per second for
+finer control).
 
 Press `Enter` to start, `P` to pause/resume, and `R` to restart the first level.
-The source beam intersects the mirror's rotated segment, reflects using its
-actual line orientation, and illuminates the crystal only when the reflected
-ray intersects its target circle.
+The source beam intersects each mirror's rendered reflective surface and
+reflects using that surface's rotated orientation. Opaque reef shelves block
+the path, and the crystal illuminates only when a traced ray segment reaches
+its target circle.
 
 Physics, crystal balancing, tide barriers, the remaining level content, and
 audio remain unimplemented. No external assets or third-party dependencies are

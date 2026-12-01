@@ -7,26 +7,57 @@ import {
 } from "./opticalDevice.js";
 
 const SOURCE = Object.freeze({ x: 92, y: 300, radius: 17 });
-const MIRROR = Object.freeze({ x: 450, y: 300, width: 84, height: 20 });
-const CRYSTAL = Object.freeze({ x: 790, y: 170, radius: 29 });
-const INITIAL_MIRROR_ROTATION = 0.7;
+const MIRRORS = Object.freeze([
+  Object.freeze({
+    id: "first-light-mirror",
+    x: 340,
+    y: 290,
+    width: 84,
+    height: 20,
+    initialRotation: 0.42,
+  }),
+  Object.freeze({
+    id: "second-light-mirror",
+    x: 610,
+    y: 180,
+    width: 84,
+    height: 20,
+    initialRotation: 0.15,
+  }),
+]);
+const CRYSTAL = Object.freeze({ x: 860, y: 190, radius: 29 });
+const OBSTACLES = Object.freeze([
+  Object.freeze({ id: "reef-shelf-west", x: 420, y: 350, width: 110, height: 85 }),
+  Object.freeze({ id: "reef-shelf-east", x: 710, y: 205, width: 100, height: 80 }),
+]);
+const MAX_REFLECTIONS = 4;
 const MAX_RAY_DISTANCE = 1200;
 const LEVEL_HUD_CONTENT = Object.freeze({
   title: "THE FIRST LIGHT",
-  objective: "Select the mirror. Use \u2190 / \u2192 to direct the beam into the crystal.",
+  objective: "Use \u2190 / \u2192 to aim each reflective face at the next target.",
   labels: Object.freeze([
     Object.freeze({ text: "LIGHT SOURCE", x: SOURCE.x, y: SOURCE.y + 39 }),
-    Object.freeze({
-      text: "ROTATE MIRROR",
-      x: MIRROR.x + MIRROR.width / 2,
-      y: MIRROR.y + MIRROR.height / 2 + MIRROR.width / 2 + 20,
-    }),
+    ...MIRRORS.map((mirror, index) =>
+      Object.freeze({
+        text: `MIRROR ${index + 1}`,
+        x: mirror.x + mirror.width / 2,
+        y: mirror.y + mirror.height / 2 + mirror.width / 2 + 18,
+      }),
+    ),
     Object.freeze({
       text: "CRYSTAL",
       x: CRYSTAL.x,
       y: CRYSTAL.y + CRYSTAL.radius + 22,
     }),
   ]),
+});
+const BLOCKED_HUD_CONTENT = Object.freeze({
+  ...LEVEL_HUD_CONTENT,
+  feedback: "LIGHT BLOCKED - a calcified reef shelf stopped the beam.",
+});
+const REFLECTION_LIMIT_HUD_CONTENT = Object.freeze({
+  ...LEVEL_HUD_CONTENT,
+  feedback: "LIGHT PATH LOST - adjust the mirrors to continue the route.",
 });
 
 const SOURCE_CONTEXT_METHODS = [
@@ -47,7 +78,20 @@ const CRYSTAL_CONTEXT_METHODS = [
   "closePath",
   "fill",
   "stroke",
+  "fillRect",
+  "strokeRect",
   "arc",
+];
+
+const OBSTACLE_CONTEXT_METHODS = [
+  "save",
+  "restore",
+  "fillRect",
+  "strokeRect",
+  "beginPath",
+  "moveTo",
+  "lineTo",
+  "stroke",
 ];
 class LightSource extends GameObject {
   constructor() {
@@ -83,6 +127,47 @@ class LightSource extends GameObject {
       context.fill();
       context.strokeStyle = "#55d9f4";
       context.lineWidth = 3;
+      context.stroke();
+    } finally {
+      context.restore();
+    }
+
+    return true;
+  }
+}
+
+class ReefObstacle extends GameObject {
+  constructor({ id, x, y, width, height }) {
+    super({ id, type: "opaque-reef-shelf", x, y, width, height });
+  }
+
+  render(context) {
+    if (!this.visible) {
+      return false;
+    }
+    if (
+      !context ||
+      OBSTACLE_CONTEXT_METHODS.some((method) => typeof context[method] !== "function")
+    ) {
+      throw new TypeError("Reef obstacle rendering requires a Canvas 2D context.");
+    }
+
+    context.save();
+    try {
+      context.globalAlpha *= this.active ? 1 : 0.4;
+      context.fillStyle = "#123c4b";
+      context.fillRect(this.x, this.y, this.width, this.height);
+      context.strokeStyle = "rgba(123, 224, 222, 0.72)";
+      context.lineWidth = 2;
+      context.strokeRect(this.x, this.y, this.width, this.height);
+      context.beginPath();
+      context.moveTo(this.x + this.width * 0.2, this.y + this.height * 0.3);
+      context.lineTo(this.x + this.width * 0.42, this.y + this.height * 0.55);
+      context.lineTo(this.x + this.width * 0.32, this.y + this.height * 0.72);
+      context.moveTo(this.x + this.width * 0.72, this.y + this.height * 0.22);
+      context.lineTo(this.x + this.width * 0.59, this.y + this.height * 0.47);
+      context.strokeStyle = "rgba(137, 206, 204, 0.48)";
+      context.lineWidth = 2;
       context.stroke();
     } finally {
       context.restore();
@@ -181,20 +266,21 @@ function cross(a, b) {
 
 function getRayMirrorIntersection(rayX, rayY, direction, mirror) {
   const rayDirection = { x: Math.cos(direction), y: Math.sin(direction) };
+  const surface = mirror.getReflectiveSurfaceSegment();
+  const segment = {
+    x: surface.endX - surface.startX,
+    y: surface.endY - surface.startY,
+  };
+  const segmentLength = Math.hypot(segment.x, segment.y);
+  if (segmentLength <= Number.EPSILON) {
+    return null;
+  }
+
   const tangent = {
-    x: Math.cos(mirror.rotation),
-    y: Math.sin(mirror.rotation),
+    x: segment.x / segmentLength,
+    y: segment.y / segmentLength,
   };
-  const center = {
-    x: mirror.x + mirror.width / 2,
-    y: mirror.y + mirror.height / 2,
-  };
-  const halfLength = mirror.width / 2;
-  const start = {
-    x: center.x - tangent.x * halfLength,
-    y: center.y - tangent.y * halfLength,
-  };
-  const segment = { x: tangent.x * mirror.width, y: tangent.y * mirror.width };
+  const start = { x: surface.startX, y: surface.startY };
   const offset = { x: start.x - rayX, y: start.y - rayY };
   const denominator = cross(rayDirection, segment);
 
@@ -212,6 +298,8 @@ function getRayMirrorIntersection(rayX, rayY, direction, mirror) {
     x: rayX + rayDirection.x * rayDistance,
     y: rayY + rayDirection.y * rayDistance,
     distance: rayDistance,
+    tangentX: tangent.x,
+    tangentY: tangent.y,
   };
 }
 
@@ -220,22 +308,90 @@ function getRayCircleIntersection(origin, direction, circle) {
   const directionY = Math.sin(direction);
   const offsetX = origin.x - circle.x;
   const offsetY = origin.y - circle.y;
+  if (offsetX * offsetX + offsetY * offsetY <= circle.radius * circle.radius) {
+    return { distance: 0 };
+  }
+
   const projection = offsetX * directionX + offsetY * directionY;
   const discriminant =
     projection * projection -
     (offsetX * offsetX + offsetY * offsetY - circle.radius * circle.radius);
 
-  if (discriminant < 0) {
+  const discriminantTolerance =
+    Number.EPSILON *
+    Math.max(
+      projection * projection,
+      offsetX * offsetX + offsetY * offsetY,
+      circle.radius * circle.radius,
+      1,
+    ) *
+    8;
+  if (discriminant < -discriminantTolerance) {
     return null;
   }
 
-  const root = Math.sqrt(discriminant);
+  const root = Math.sqrt(Math.max(0, discriminant));
   const nearDistance = -projection - root;
   const farDistance = -projection + root;
   const distance =
     nearDistance >= 0 ? nearDistance : farDistance >= 0 ? farDistance : null;
 
   return distance === null ? null : { distance };
+}
+
+function getRayRectangleIntersection(origin, direction, rectangle) {
+  const directionX = Math.cos(direction);
+  const directionY = Math.sin(direction);
+  if (
+    origin.x > rectangle.x &&
+    origin.x < rectangle.x + rectangle.width &&
+    origin.y > rectangle.y &&
+    origin.y < rectangle.y + rectangle.height
+  ) {
+    return { distance: 0, x: origin.x, y: origin.y, startsInside: true };
+  }
+
+  let minimumDistance = -Infinity;
+  let maximumDistance = Infinity;
+
+  for (const [position, directionComponent, minimum, maximum] of [
+    [origin.x, directionX, rectangle.x, rectangle.x + rectangle.width],
+    [origin.y, directionY, rectangle.y, rectangle.y + rectangle.height],
+  ]) {
+    if (Math.abs(directionComponent) < 1e-8) {
+      if (position < minimum || position > maximum) {
+        return null;
+      }
+      continue;
+    }
+
+    const first = (minimum - position) / directionComponent;
+    const second = (maximum - position) / directionComponent;
+    minimumDistance = Math.max(
+      minimumDistance,
+      Math.min(first, second),
+    );
+    maximumDistance = Math.min(
+      maximumDistance,
+      Math.max(first, second),
+    );
+  }
+
+  if (maximumDistance < Math.max(minimumDistance, 0)) {
+    return null;
+  }
+
+  const distance =
+    minimumDistance >= 0 ? minimumDistance : maximumDistance;
+  if (distance < 0 || !Number.isFinite(distance)) {
+    return null;
+  }
+
+  return {
+    distance,
+    x: origin.x + directionX * distance,
+    y: origin.y + directionY * distance,
+  };
 }
 
 function getCanvasExitDistance(origin, direction, width, height) {
@@ -255,12 +411,13 @@ export class FirstLightLevel {
   #objectManager;
   #canvas;
   #source;
-  #incomingRay;
-  #outgoingRay;
-  #mirror;
+  #rays = [];
+  #mirrors = [];
+  #obstacles = [];
   #crystal;
   #completed = false;
   #hit = false;
+  #blockedReason = null;
 
   constructor(objectManager, canvas) {
     if (
@@ -285,7 +442,11 @@ export class FirstLightLevel {
   }
 
   get mirror() {
-    return this.#mirror;
+    return this.#mirrors[0];
+  }
+
+  get mirrors() {
+    return [...this.#mirrors];
   }
 
   get crystal() {
@@ -293,18 +454,39 @@ export class FirstLightLevel {
   }
 
   get incomingRay() {
-    return this.#incomingRay;
+    return this.#rays[0];
   }
 
   get outgoingRay() {
-    return this.#outgoingRay;
+    return this.#rays[1];
+  }
+
+  get rays() {
+    return [...this.#rays];
+  }
+
+  get obstacles() {
+    return [...this.#obstacles];
+  }
+
+  get blockedReason() {
+    return this.#blockedReason;
   }
 
   get hudContent() {
-    return LEVEL_HUD_CONTENT;
+    if (!this.#blockedReason) {
+      return LEVEL_HUD_CONTENT;
+    }
+
+    return this.#blockedReason === "reflection-limit"
+      ? REFLECTION_LIMIT_HUD_CONTENT
+      : BLOCKED_HUD_CONTENT;
   }
 
   update(deltaTime) {
+    if (!Number.isFinite(deltaTime) || deltaTime < 0) {
+      throw new RangeError("Level delta time must be non-negative.");
+    }
     if (this.#completed) {
       return true;
     }
@@ -319,127 +501,179 @@ export class FirstLightLevel {
   }
 
   reset() {
-    this.#mirror.setRotation(INITIAL_MIRROR_ROTATION);
+    for (let index = 0; index < this.#mirrors.length; index += 1) {
+      this.#mirrors[index].setRotation(MIRRORS[index].initialRotation);
+      this.#mirrors[index].setInteractionStatus(
+        OPTICAL_DEVICE_INTERACTION_STATUS.IDLE,
+      );
+    }
     this.#completed = false;
     this.#hit = false;
+    this.#blockedReason = null;
     this.#crystal.illuminated = false;
     this.#crystal.resetAnimation();
-    this.#incomingRay.setIntensity(0.9).show().activate();
-    this.#outgoingRay.setIntensity(0.9).show().activate();
+    for (const ray of this.#rays) {
+      ray.setIntensity(0.9).show().activate();
+    }
     this.#updateRayGeometry();
   }
 
   #createScene() {
     this.#source = new LightSource();
-    this.#incomingRay = new LightRay({
-      id: "first-light-incoming-ray",
-      x: SOURCE.x + SOURCE.radius,
-      y: SOURCE.y,
-      direction: 0,
-      length: this.#canvas.width,
-      intensity: 0.9,
-      color: "#8df8ff",
-    });
-    this.#outgoingRay = new LightRay({
-      id: "first-light-reflected-ray",
-      x: MIRROR.x + MIRROR.width / 2,
-      y: MIRROR.y + MIRROR.height / 2,
-      direction: 0,
-      length: this.#canvas.width,
-      intensity: 0.9,
-      color: "#b4faff",
-    });
-    this.#mirror = new OpticalDevice({
-      id: "first-light-mirror",
-      deviceType: OPTICAL_DEVICE_TYPES.MIRROR,
-      x: MIRROR.x,
-      y: MIRROR.y,
-      width: MIRROR.width,
-      height: MIRROR.height,
-      rotation: INITIAL_MIRROR_ROTATION,
-      interactionStatus: OPTICAL_DEVICE_INTERACTION_STATUS.IDLE,
-    });
+    this.#rays = Array.from({ length: MAX_REFLECTIONS + 1 }, (_, index) =>
+      new LightRay({
+        id: `first-light-ray-${index + 1}`,
+        x: SOURCE.x + SOURCE.radius,
+        y: SOURCE.y,
+        direction: 0,
+        length: this.#canvas.width,
+        intensity: 0.9,
+        color: index === 0 ? "#8df8ff" : "#b4faff",
+        visible: index === 0,
+      }),
+    );
+    this.#mirrors = MIRRORS.map(
+      ({ id, x, y, width, height, initialRotation }) =>
+        new OpticalDevice({
+          id,
+          deviceType: OPTICAL_DEVICE_TYPES.MIRROR,
+          x,
+          y,
+          width,
+          height,
+          rotation: initialRotation,
+          interactionStatus: OPTICAL_DEVICE_INTERACTION_STATUS.IDLE,
+        }),
+    );
+    this.#obstacles = OBSTACLES.map((obstacle) => new ReefObstacle(obstacle));
     this.#crystal = new CrystalTarget();
 
     for (const object of [
-      this.#incomingRay,
-      this.#outgoingRay,
+      ...this.#rays,
       this.#source,
+      ...this.#obstacles,
       this.#crystal,
-      this.#mirror,
+      ...this.#mirrors,
     ]) {
       this.#objectManager.registerObject(object);
     }
   }
 
   #updateRayGeometry() {
-    const incomingDirection = 0;
-    const intersection = getRayMirrorIntersection(
-      SOURCE.x + SOURCE.radius,
-      SOURCE.y,
-      incomingDirection,
-      this.#mirror,
-    );
+    let origin = { x: SOURCE.x + SOURCE.radius, y: SOURCE.y };
+    let direction = 0;
+    let usedRayCount = 0;
+    let reflectionCount = 0;
+    const visitedMirrors = new Set();
+    this.#hit = false;
+    this.#blockedReason = null;
 
-    if (!intersection) {
-      this.#incomingRay.setStartPosition(SOURCE.x + SOURCE.radius, SOURCE.y);
-      this.#incomingRay.setDirection(incomingDirection);
-      this.#incomingRay.setLength(
-        getCanvasExitDistance(
-          { x: SOURCE.x + SOURCE.radius, y: SOURCE.y },
-          incomingDirection,
-          this.#canvas.width,
-          this.#canvas.height,
+    for (let index = 0; index < this.#rays.length; index += 1) {
+      const ray = this.#rays[index];
+      let nearest = {
+        type: "canvas-edge",
+        distance: Math.min(
+          getCanvasExitDistance(
+            origin,
+            direction,
+            this.#canvas.width,
+            this.#canvas.height,
+          ),
+          MAX_RAY_DISTANCE,
         ),
+      };
+
+      const targetIntersection = getRayCircleIntersection(
+        origin,
+        direction,
+        { x: CRYSTAL.x, y: CRYSTAL.y, radius: CRYSTAL.radius },
       );
-      this.#outgoingRay.hide();
-      this.#hit = false;
-      return;
+      if (
+        targetIntersection &&
+        targetIntersection.distance < nearest.distance
+      ) {
+        nearest = { type: "crystal", ...targetIntersection };
+      }
+
+      for (const obstacle of this.#obstacles) {
+        if (!obstacle.active) {
+          continue;
+        }
+
+        const intersection = getRayRectangleIntersection(
+          origin,
+          direction,
+          obstacle,
+        );
+        if (
+          intersection &&
+          (intersection.distance > 1e-5 || intersection.startsInside) &&
+          intersection.distance < nearest.distance
+        ) {
+          nearest = { type: "obstacle", obstacle, ...intersection };
+        }
+      }
+
+      for (const mirror of this.#mirrors) {
+        if (!mirror.active || visitedMirrors.has(mirror.id)) {
+          continue;
+        }
+
+        const intersection = getRayMirrorIntersection(
+          origin.x,
+          origin.y,
+          direction,
+          mirror,
+        );
+        if (
+          intersection &&
+          intersection.distance > 1e-5 &&
+          intersection.distance < nearest.distance
+        ) {
+          nearest = { type: "mirror", mirror, ...intersection };
+        }
+      }
+
+      ray
+        .setStartPosition(origin.x, origin.y)
+        .setDirection(direction)
+        .setLength(nearest.distance)
+        .setIntensity(0.9)
+        .show()
+        .activate();
+      usedRayCount += 1;
+
+      if (nearest.type === "crystal") {
+        this.#hit = true;
+        break;
+      }
+      if (nearest.type === "obstacle") {
+        this.#blockedReason = "reef-obstacle";
+        break;
+      }
+      if (nearest.type !== "mirror") {
+        break;
+      }
+      if (reflectionCount >= MAX_REFLECTIONS) {
+        this.#blockedReason = "reflection-limit";
+        break;
+      }
+
+      visitedMirrors.add(nearest.mirror.id);
+      const incident = { x: Math.cos(direction), y: Math.sin(direction) };
+      const projection =
+        incident.x * nearest.tangentX + incident.y * nearest.tangentY;
+      const reflected = {
+        x: 2 * projection * nearest.tangentX - incident.x,
+        y: 2 * projection * nearest.tangentY - incident.y,
+      };
+      direction = Math.atan2(reflected.y, reflected.x);
+      origin = { x: nearest.x, y: nearest.y };
+      reflectionCount += 1;
     }
 
-    this.#incomingRay
-      .setStartPosition(SOURCE.x + SOURCE.radius, SOURCE.y)
-      .setDirection(incomingDirection)
-      .setLength(intersection.distance);
-    this.#outgoingRay.show();
-
-    const incident = { x: 1, y: 0 };
-    const tangent = {
-      x: Math.cos(this.#mirror.rotation),
-      y: Math.sin(this.#mirror.rotation),
-    };
-    const projection = incident.x * tangent.x + incident.y * tangent.y;
-    const reflected = {
-      x: 2 * projection * tangent.x - incident.x,
-      y: 2 * projection * tangent.y - incident.y,
-    };
-    const reflectedDirection = Math.atan2(reflected.y, reflected.x);
-    const target = { x: CRYSTAL.x, y: CRYSTAL.y, radius: CRYSTAL.radius };
-    const targetIntersection = getRayCircleIntersection(
-      intersection,
-      reflectedDirection,
-      target,
-    );
-    const exitDistance = getCanvasExitDistance(
-      intersection,
-      reflectedDirection,
-      this.#canvas.width,
-      this.#canvas.height,
-    );
-    const rayLength = Math.min(
-      targetIntersection?.distance ?? Infinity,
-      exitDistance,
-      MAX_RAY_DISTANCE,
-    );
-
-    this.#outgoingRay
-      .setStartPosition(intersection.x, intersection.y)
-      .setDirection(reflectedDirection)
-      .setLength(rayLength);
-    this.#hit =
-      targetIntersection !== null && targetIntersection.distance <= rayLength;
-    if (!this.#hit && rayLength === 0) {
-      this.#outgoingRay.hide();
+    for (let index = usedRayCount; index < this.#rays.length; index += 1) {
+      this.#rays[index].hide();
     }
   }
 }
