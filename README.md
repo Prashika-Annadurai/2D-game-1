@@ -31,7 +31,7 @@ project root/
 
 - `main.js` locates the canvas and starts the game.
 - `game.js` owns game initialization, lifecycle coordination, and the input manager.
-- `renderer.js` owns the 2D canvas context and underwater background rendering.
+- `renderer.js` owns the 2D canvas context and layered reef environment.
 - `input.js` tracks keyboard and mouse state independently of rendering and physics.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
@@ -52,6 +52,11 @@ milliseconds, and caps each update step at 100 ms. Updates run only in
 `PLAYING`; rendering continues in every state. Calling `initialize()` or
 `start()` repeatedly does not create duplicate initialization or animation
 loops.
+
+The renderer caches its static background and midground layers, then draws
+subtle light rays, plant sway, glow pulses, and deterministic particles on top.
+Environmental animation time advances through `renderer.update(deltaTime)` in
+the existing `PLAYING` update path.
 
 `game.input` exposes `isKeyPressed()`, `wasKeyPressed()`, `wasKeyReleased()`,
 mouse-button state and edge-event queries, and `getMousePosition()`. Key
