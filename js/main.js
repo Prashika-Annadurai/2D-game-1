@@ -1,10 +1,16 @@
 import { Game } from "./game.js";
 
-const canvas = document.querySelector("#game-canvas");
+try {
+  const canvas = document.querySelector("#game-canvas");
 
-if (!(canvas instanceof HTMLCanvasElement)) {
-  throw new Error('Expected a canvas element with id "game-canvas".');
+  if (!(canvas instanceof HTMLCanvasElement)) {
+    throw new Error('Expected a canvas element with id "game-canvas".');
+  }
+
+  const game = new Game(canvas);
+  game.initialize();
+  game.start();
+} catch (error) {
+  console.error("Failed to initialize Bioluminescent Reef.", error);
+  throw error;
 }
-
-const game = new Game(canvas);
-game.initialize();

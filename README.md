@@ -40,6 +40,19 @@ project root/
 - `hud.js` is reserved for the game interface and feedback.
 - `audio.js` is reserved for sound management.
 
+## Game loop and state
+
+`game.js` owns the current state, initialized to `MENU`. Its `state` getter
+exposes the current value and `setState()` validates requested transitions.
+The available states are `MENU`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, and
+`GAME_OVER`.
+
+The animation loop uses `requestAnimationFrame`, calculates delta time in
+milliseconds, and caps each update step at 100 ms. Updates run only in
+`PLAYING`; rendering continues in every state. Calling `initialize()` or
+`start()` repeatedly does not create duplicate initialization or animation
+loops.
+
 The feature modules are intentionally empty until their systems are specified.
 Level records contain only structural metadata; level content and gameplay
 logic are not implemented. No external assets or third-party dependencies are
