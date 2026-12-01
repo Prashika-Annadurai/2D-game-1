@@ -60,6 +60,8 @@ const TIDE_BARRIERS = Object.freeze([
 ]);
 const MAX_REFLECTIONS = 4;
 const MAX_RAY_DISTANCE = 1200;
+const MIRROR_ALIGNMENT_DISTANCE = 12;
+const CRYSTAL_ALIGNMENT_MARGIN = 14;
 const LEVEL_HUD_CONTENT = Object.freeze({
   title: "THE FIRST LIGHT",
   objective: "Arrows: aim mirrors  |  A / D: tilt the beam",
@@ -494,6 +496,57 @@ function getRayCircleIntersection(origin, direction, circle) {
   return distance === null ? null : { distance };
 }
 
+function getRayPointDistance(origin, direction, point, maximumDistance) {
+  const directionX = Math.cos(direction);
+  const directionY = Math.sin(direction);
+  const distanceAlongRay =
+    (point.x - origin.x) * directionX + (point.y - origin.y) * directionY;
+
+  if (distanceAlongRay < 0 || distanceAlongRay > maximumDistance) {
+    return null;
+  }
+
+  const closestX = origin.x + directionX * distanceAlongRay;
+  const closestY = origin.y + directionY * distanceAlongRay;
+  return Math.hypot(point.x - closestX, point.y - closestY);
+}
+
+function getRayMirrorProximity(origin, direction, maximumDistance, mirror) {
+  const surface = mirror.getReflectiveSurfaceSegment();
+  const distances = [
+    getRayPointDistance(
+      origin,
+      direction,
+      { x: surface.startX, y: surface.startY },
+      maximumDistance,
+    ),
+    getRayPointDistance(
+      origin,
+      direction,
+      { x: surface.endX, y: surface.endY },
+      maximumDistance,
+    ),
+  ].filter((distance) => distance !== null);
+
+  return distances.length > 0 ? Math.min(...distances) : null;
+}
+
+function getRayCrystalProximity(origin, direction, maximumDistance, crystal) {
+  const directionX = Math.cos(direction);
+  const directionY = Math.sin(direction);
+  const distanceAlongRay =
+    (crystal.x - origin.x) * directionX +
+    (crystal.y - origin.y) * directionY;
+
+  if (distanceAlongRay < 0 || distanceAlongRay > maximumDistance) {
+    return null;
+  }
+
+  const closestX = origin.x + directionX * distanceAlongRay;
+  const closestY = origin.y + directionY * distanceAlongRay;
+  return Math.hypot(crystal.x - closestX, crystal.y - closestY) - crystal.radius;
+}
+
 function getRayRectangleIntersection(origin, direction, rectangle) {
   const directionX = Math.cos(direction);
   const directionY = Math.sin(direction);
@@ -576,6 +629,7 @@ export class FirstLightLevel {
   #completed = false;
   #hit = false;
   #blockedReason = null;
+  #alignmentHint = "";
 
   constructor(objectManager, canvas) {
     if (
@@ -673,6 +727,7 @@ export class FirstLightLevel {
 
     return {
       ...levelContent,
+      hint: this.#alignmentHint,
       stability: this.#balance.stability,
       tide: {
         phase: barrier.phase,
@@ -807,6 +862,7 @@ export class FirstLightLevel {
     let usedRayCount = 0;
     let reflectionCount = 0;
     const visitedMirrors = new Set();
+    let lastMirrorIndex = null;
     const target = {
       x: this.#crystal.centerX,
       y: this.#crystal.centerY,
@@ -814,6 +870,7 @@ export class FirstLightLevel {
     };
     this.#hit = false;
     this.#blockedReason = null;
+    this.#alignmentHint = "";
 
     for (let index = 0; index < this.#rays.length; index += 1) {
       const ray = this.#rays[index];
@@ -901,6 +958,47 @@ export class FirstLightLevel {
         }
       }
 
+      if (nearest.type === "canvas-edge") {
+        const crystalProximity = getRayCrystalProximity(
+          origin,
+          direction,
+          nearest.distance,
+          target,
+        );
+        if (
+          reflectionCount >= this.#mirrors.length &&
+          crystalProximity !== null &&
+          crystalProximity > 0 &&
+          crystalProximity <= CRYSTAL_ALIGNMENT_MARGIN
+        ) {
+          this.#alignmentHint = `CRYSTAL NEARLY ALIGNED - fine-tune MIRROR ${lastMirrorIndex + 1}.`;
+        } else {
+          for (let mirrorIndex = 0; mirrorIndex < this.#mirrors.length; mirrorIndex += 1) {
+            const mirror = this.#mirrors[mirrorIndex];
+            if (!mirror.active || visitedMirrors.has(mirror.id)) {
+              continue;
+            }
+
+            const proximity = getRayMirrorProximity(
+              origin,
+              direction,
+              nearest.distance,
+              mirror,
+            );
+            if (
+              proximity !== null &&
+              proximity <= MIRROR_ALIGNMENT_DISTANCE
+            ) {
+              this.#alignmentHint =
+                lastMirrorIndex === null
+                  ? `MIRROR ${mirrorIndex + 1} NEARLY ALIGNED.`
+                  : `MIRROR ${mirrorIndex + 1} NEARLY ALIGNED - fine-tune MIRROR ${lastMirrorIndex + 1}.`;
+              break;
+            }
+          }
+        }
+      }
+
       ray
         .setStartPosition(origin.x, origin.y)
         .setDirection(direction)
@@ -931,6 +1029,7 @@ export class FirstLightLevel {
       }
 
       visitedMirrors.add(nearest.mirror.id);
+      lastMirrorIndex = this.#mirrors.indexOf(nearest.mirror);
       const incident = { x: Math.cos(direction), y: Math.sin(direction) };
       const projection =
         incident.x * nearest.tangentX + incident.y * nearest.tangentY;

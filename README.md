@@ -107,8 +107,9 @@ frame, and focus loss clears held inputs.
 During `PLAYING`, click a visible active optical device to select it; clicking
 empty Canvas space deselects it. `ArrowLeft` and `ArrowRight` rotate only the
 selected device anticlockwise and clockwise at the configurable default speed
-of pi radians per second (the first puzzle uses pi/2 radians per second for
-finer control).
+of pi radians per second (the first puzzle uses pi/12 radians per second for
+finer control). When a ray passes close to a mirror or the crystal, the HUD
+shows a subtle alignment hint.
 
 Press `Enter` to start, `P` to pause/resume, and `R` to restart the first level.
 Click a mirror and use the arrow keys to aim it; use `A` and `D` to tilt the

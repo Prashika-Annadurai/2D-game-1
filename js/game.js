@@ -54,7 +54,7 @@ export class Game {
     this.deviceInteraction = new DeviceInteraction(
       this.objectManager,
       this.input,
-      { rotationSpeed: Math.PI / 2 },
+      { rotationSpeed: Math.PI / 12 },
     );
     this.opticalNetwork = new OpticalNetwork(this.objectManager);
   }

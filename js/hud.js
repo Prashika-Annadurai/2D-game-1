@@ -42,6 +42,7 @@ export class HUD {
       objective,
       labels = [],
       feedback = "",
+      hint = "",
       stability = null,
       tide = null,
     },
@@ -54,6 +55,9 @@ export class HUD {
     }
     if (typeof title !== "string" || typeof objective !== "string") {
       throw new TypeError("HUD title and objective must be strings.");
+    }
+    if (typeof hint !== "string") {
+      throw new TypeError("HUD alignment hint must be a string.");
     }
     if (
       stability !== null &&
@@ -102,6 +106,12 @@ export class HUD {
         context.fillStyle = "#ffd8a1";
         context.font = "600 14px system-ui, sans-serif";
         context.fillText(feedback, this.width / 2, 105);
+      }
+
+      if (hint) {
+        context.fillStyle = "rgba(201, 246, 239, 0.9)";
+        context.font = "600 12px system-ui, sans-serif";
+        context.fillText(hint, this.width / 2, 168);
       }
 
       const stateMessage = STATE_MESSAGES[state];
