@@ -38,7 +38,8 @@ project root/
 - `input.js` tracks keyboard and mouse state independently of rendering and physics.
 - `gameObject.js` defines reusable objects with identity, transform, visibility,
   active status, opacity, and lifecycle methods.
-- `sprite.js` draws scalable, rotatable Canvas placeholder sprites.
+- `sprite.js` draws scalable, rotatable Canvas sprites with optional image
+  sources and a placeholder when no image is ready.
 - `objectManager.js` registers, retrieves, checks, lists, removes, clears,
   updates, and renders game objects.
 - `physics.js` is reserved for crystal and tilting-beam physics.
