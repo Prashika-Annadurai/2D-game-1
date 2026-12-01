@@ -14,7 +14,7 @@ project root/
 │   ├── game.js
 │   ├── renderer.js
 │   ├── input.js
-│   ├── game-object.js
+│   ├── gameObject.js
 │   ├── sprite.js
 │   ├── object-manager.js
 │   ├── physics.js
@@ -36,7 +36,8 @@ project root/
 - `game.js` owns game initialization, lifecycle coordination, and the input manager.
 - `renderer.js` owns the 2D canvas context and layered reef environment.
 - `input.js` tracks keyboard and mouse state independently of rendering and physics.
-- `game-object.js` defines the reusable base object and lifecycle methods.
+- `gameObject.js` defines reusable objects with identity, transform, visibility,
+  active status, opacity, and lifecycle methods.
 - `sprite.js` draws scalable, rotatable Canvas placeholder sprites.
 - `object-manager.js` registers, retrieves, updates, and renders game objects.
 - `physics.js` is reserved for crystal and tilting-beam physics.

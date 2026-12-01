@@ -13,6 +13,7 @@ export class GameObject {
       height,
       visible = true,
       active = true,
+      opacity = 1,
       rotation = 0,
       sprite = null,
     } = options;
@@ -33,11 +34,17 @@ export class GameObject {
       throw new TypeError("GameObject type must be a non-empty string.");
     }
     if (
-      ![x, y, objectWidth, objectHeight, rotation].every(Number.isFinite) ||
+      ![x, y, objectWidth, objectHeight, rotation, opacity].every(
+        Number.isFinite,
+      ) ||
       objectWidth < 0 ||
-      objectHeight < 0
+      objectHeight < 0 ||
+      opacity < 0 ||
+      opacity > 1
     ) {
-      throw new RangeError("GameObject coordinates and dimensions must be finite and non-negative.");
+      throw new RangeError(
+        "GameObject coordinates, dimensions, and opacity are invalid.",
+      );
     }
     if (typeof visible !== "boolean" || typeof active !== "boolean") {
       throw new TypeError("GameObject visibility and active status must be booleans.");
@@ -54,6 +61,7 @@ export class GameObject {
     this.height = objectHeight;
     this.visible = visible;
     this.active = active;
+    this.opacity = opacity;
     this.rotation = rotation;
     this.sprite = sprite;
   }
@@ -74,7 +82,7 @@ export class GameObject {
   update(_deltaTime) {}
 
   render(context) {
-    if (!this.visible || !this.sprite) {
+    if (!this.visible || this.opacity === 0 || !this.sprite) {
       return false;
     }
 
@@ -84,6 +92,7 @@ export class GameObject {
       width: this.width,
       height: this.height,
       rotation: this.rotation,
+      opacity: this.opacity,
     });
   }
 
@@ -121,6 +130,15 @@ export class GameObject {
     return this;
   }
 
+  setOpacity(opacity) {
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+      throw new RangeError("GameObject opacity must be between 0 and 1.");
+    }
+
+    this.opacity = opacity;
+    return this;
+  }
+
   activate() {
     this.active = true;
     return this;
@@ -128,6 +146,16 @@ export class GameObject {
 
   deactivate() {
     this.active = false;
+    return this;
+  }
+
+  show() {
+    this.visible = true;
+    return this;
+  }
+
+  hide() {
+    this.visible = false;
     return this;
   }
 }

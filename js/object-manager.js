@@ -1,4 +1,4 @@
-import { GameObject } from "./game-object.js";
+import { GameObject } from "./gameObject.js";
 
 export class ObjectManager {
   #objects = new Map();

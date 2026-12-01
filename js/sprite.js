@@ -59,9 +59,10 @@ export class Sprite {
     const x = transform.x ?? this.x;
     const y = transform.y ?? this.y;
     const rotation = this.rotation + (transform.rotation ?? 0);
+    const opacity = this.opacity * (transform.opacity ?? 1);
 
     context.save();
-    context.globalAlpha *= this.opacity;
+    context.globalAlpha *= opacity;
     context.translate(x + width / 2, y + height / 2);
     context.rotate(rotation);
     context.scale(this.scaleX, this.scaleY);
