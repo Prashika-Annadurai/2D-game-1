@@ -97,9 +97,12 @@ export class OpticalDevice extends GameObject {
 
     context.save();
     try {
-      context.globalAlpha *= this.opacity;
+      const selected = this.#isSelected();
+      context.globalAlpha *= this.opacity * (this.active ? 1 : 0.4);
       context.translate(this.x + this.width / 2, this.y + this.height / 2);
       context.rotate(this.rotation);
+      context.shadowColor = selected ? "rgba(140, 246, 255, 0.8)" : "transparent";
+      context.shadowBlur = selected ? 8 : 0;
 
       switch (this.deviceType) {
         case OPTICAL_DEVICE_TYPES.MIRROR:
@@ -119,16 +122,24 @@ export class OpticalDevice extends GameObject {
     return true;
   }
 
+  #isSelected() {
+    return (
+      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.SELECTED ||
+      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.INTERACTING
+    );
+  }
+
   #drawMirror(context) {
     const halfWidth = this.width / 2;
     const halfHeight = this.height / 2;
-    const selected =
-      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.SELECTED ||
-      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.INTERACTING;
 
     context.fillStyle = "#124b67";
     context.fillRect(-halfWidth, -halfHeight, this.width, this.height);
-    context.strokeStyle = selected ? "#fff0a8" : "#8cf6ff";
+    context.strokeStyle = this.#isSelected()
+      ? "#fff0a8"
+      : this.active
+        ? "#8cf6ff"
+        : "#557d88";
     context.lineWidth = 2;
     context.strokeRect(-halfWidth, -halfHeight, this.width, this.height);
 
@@ -143,9 +154,6 @@ export class OpticalDevice extends GameObject {
   #drawPrism(context) {
     const halfWidth = this.width / 2;
     const halfHeight = this.height / 2;
-    const selected =
-      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.SELECTED ||
-      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.INTERACTING;
 
     context.beginPath();
     context.moveTo(0, -halfHeight);
@@ -154,7 +162,11 @@ export class OpticalDevice extends GameObject {
     context.closePath();
     context.fillStyle = "rgba(93, 220, 239, 0.4)";
     context.fill();
-    context.strokeStyle = selected ? "#fff0a8" : "#9af8ff";
+    context.strokeStyle = this.#isSelected()
+      ? "#fff0a8"
+      : this.active
+        ? "#9af8ff"
+        : "#557d88";
     context.lineWidth = 2;
     context.stroke();
 
@@ -170,23 +182,33 @@ export class OpticalDevice extends GameObject {
     const halfWidth = this.width / 2;
     const halfHeight = this.height / 2;
     const radius = Math.min(halfWidth, halfHeight) * 0.36;
-    const selected =
-      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.SELECTED ||
-      this.interactionStatus === OPTICAL_DEVICE_INTERACTION_STATUS.INTERACTING;
+    const handleWidth = this.width * 0.22;
+    const handleHeight = this.height * 0.4;
+    const handleOffset = radius + handleWidth * 0.35;
+    const leftHandleX = -handleOffset - handleWidth / 2;
+    const rightHandleX = handleOffset - handleWidth / 2;
 
     context.fillStyle = "#103d5a";
-    context.fillRect(-halfWidth * 0.72, -halfHeight * 0.36, this.width * 0.36, this.height * 0.72);
-    context.fillRect(halfWidth * 0.36, -halfHeight * 0.36, this.width * 0.36, this.height * 0.72);
-    context.strokeStyle = selected ? "#fff0a8" : "#77eaff";
+    context.fillRect(leftHandleX, -handleHeight / 2, handleWidth, handleHeight);
+    context.fillRect(rightHandleX, -handleHeight / 2, handleWidth, handleHeight);
+    context.strokeStyle = this.#isSelected()
+      ? "#fff0a8"
+      : this.active
+        ? "#77eaff"
+        : "#557d88";
     context.lineWidth = 2;
-    context.strokeRect(-halfWidth * 0.72, -halfHeight * 0.36, this.width * 0.36, this.height * 0.72);
-    context.strokeRect(halfWidth * 0.36, -halfHeight * 0.36, this.width * 0.36, this.height * 0.72);
+    context.strokeRect(leftHandleX, -handleHeight / 2, handleWidth, handleHeight);
+    context.strokeRect(rightHandleX, -handleHeight / 2, handleWidth, handleHeight);
 
     context.beginPath();
     context.arc(0, 0, radius, 0, Math.PI * 2);
     context.fillStyle = "#0b314b";
     context.fill();
-    context.strokeStyle = selected ? "#fff0a8" : "#8cf6ff";
+    context.strokeStyle = this.#isSelected()
+      ? "#fff0a8"
+      : this.active
+        ? "#8cf6ff"
+        : "#557d88";
     context.lineWidth = 3;
     context.stroke();
 

@@ -18,6 +18,7 @@ project root/
 │   ├── sprite.js
 │   ├── objectManager.js
 │   ├── opticalDevice.js
+│   ├── deviceInteraction.js
 │   ├── physics.js
 │   ├── collision.js
 │   ├── optics.js
@@ -45,6 +46,8 @@ project root/
   updates, and renders game objects.
 - `opticalDevice.js` defines mirror, prism, and polariscope device identities
   and Canvas placeholders without optical calculations.
+- `deviceInteraction.js` selects optical devices through the existing input
+  manager and rotates the selected device with the arrow keys.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for mirrors, prisms, and light rays.
@@ -80,10 +83,15 @@ identifiers use `KeyboardEvent.code`; mouse coordinates are returned in Canvas
 drawing coordinates. Transient key and mouse events clear after each game-loop
 frame, and focus loss clears held inputs.
 
-Physics, collision, optics, HUD, and audio systems are intentionally
-unimplemented until their requirements are specified. Level records contain
-only structural metadata; level content and gameplay logic are not
-implemented. No external assets or third-party dependencies are included.
+During `PLAYING`, click a visible active optical device to select it; clicking
+empty Canvas space deselects it. `ArrowLeft` and `ArrowRight` rotate the selected
+device anticlockwise and clockwise at the configurable default speed of pi
+radians per second.
+
+Physics, collision, optical calculations, HUD, and audio systems are
+intentionally unimplemented until their requirements are specified. Level
+records contain only structural metadata; level content and gameplay logic are
+not implemented. No external assets or third-party dependencies are included.
 
 Serve the project root over HTTP when testing in a browser so the ES modules
 load consistently.

@@ -1,5 +1,6 @@
 import { InputManager } from "./input.js";
 import { ObjectManager } from "./objectManager.js";
+import { DeviceInteraction } from "./deviceInteraction.js";
 import { Renderer } from "./renderer.js";
 
 export const GAME_STATES = Object.freeze({
@@ -45,6 +46,10 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.input = new InputManager(canvas);
     this.objectManager = new ObjectManager();
+    this.deviceInteraction = new DeviceInteraction(
+      this.objectManager,
+      this.input,
+    );
   }
 
   get state() {
@@ -105,6 +110,7 @@ export class Game {
       return;
     }
 
+    this.deviceInteraction.update(deltaTime);
     this.objectManager.update(deltaTime);
     this.renderer.update(deltaTime);
   }
