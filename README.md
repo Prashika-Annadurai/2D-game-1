@@ -14,6 +14,9 @@ project root/
 │   ├── game.js
 │   ├── renderer.js
 │   ├── input.js
+│   ├── game-object.js
+│   ├── sprite.js
+│   ├── object-manager.js
 │   ├── physics.js
 │   ├── collision.js
 │   ├── optics.js
@@ -33,6 +36,9 @@ project root/
 - `game.js` owns game initialization, lifecycle coordination, and the input manager.
 - `renderer.js` owns the 2D canvas context and layered reef environment.
 - `input.js` tracks keyboard and mouse state independently of rendering and physics.
+- `game-object.js` defines the reusable base object and lifecycle methods.
+- `sprite.js` draws scalable, rotatable Canvas placeholder sprites.
+- `object-manager.js` registers, retrieves, updates, and renders game objects.
 - `physics.js` is reserved for crystal and tilting-beam physics.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for mirrors, prisms, and light rays.
@@ -57,6 +63,10 @@ The renderer caches its static background and midground layers, then draws
 subtle light rays, plant sway, glow pulses, and deterministic particles on top.
 Environmental animation time advances through `renderer.update(deltaTime)` in
 the existing `PLAYING` update path.
+
+`game.objectManager` is the registry for future gameplay objects. It updates
+active objects and renders visible ones after the reef background; it starts
+empty, so no test objects appear in the game scene.
 
 `game.input` exposes `isKeyPressed()`, `wasKeyPressed()`, `wasKeyReleased()`,
 mouse-button state and edge-event queries, and `getMousePosition()`. Key

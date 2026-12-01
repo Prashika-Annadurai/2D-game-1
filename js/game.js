@@ -1,4 +1,5 @@
 import { InputManager } from "./input.js";
+import { ObjectManager } from "./object-manager.js";
 import { Renderer } from "./renderer.js";
 
 export const GAME_STATES = Object.freeze({
@@ -43,6 +44,7 @@ export class Game {
   constructor(canvas) {
     this.renderer = new Renderer(canvas);
     this.input = new InputManager(canvas);
+    this.objectManager = new ObjectManager();
   }
 
   get state() {
@@ -103,11 +105,13 @@ export class Game {
       return;
     }
 
+    this.objectManager.update(deltaTime);
     this.renderer.update(deltaTime);
   }
 
   render() {
     this.renderer.render();
+    this.objectManager.render(this.renderer.context);
   }
 
   #onAnimationFrame = (timestamp) => {
