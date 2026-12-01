@@ -3,6 +3,7 @@ import { ObjectManager } from "./objectManager.js";
 import { DeviceInteraction } from "./deviceInteraction.js";
 import { FirstLightLevel } from "./firstLightLevel.js";
 import { HUD } from "./hud.js";
+import { LEVEL_CONFIGS, getLevelConfig, getLevelSelectionBounds } from "./levels.js";
 import { OpticalNetwork } from "./opticalNetwork.js";
 import { Renderer } from "./renderer.js";
 
@@ -37,6 +38,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
   ]),
 });
 
+const LEFT_MOUSE_BUTTON = 0;
 const MAX_DELTA_TIME_MS = 100;
 
 export class Game {
@@ -45,6 +47,11 @@ export class Game {
   #running = false;
   #lastTimestamp = null;
   #level = null;
+  #activeLevelId = 1;
+  #selectedLevelId = 1;
+  #unlockedLevelIds = new Set([1]);
+  #completedLevelIds = new Set();
+  #campaignNotice = "";
 
   constructor(canvas) {
     this.renderer = new Renderer(canvas);
@@ -63,16 +70,29 @@ export class Game {
     return this.#state;
   }
 
+  get activeLevelId() {
+    return this.#activeLevelId;
+  }
+
+  get selectedLevelId() {
+    return this.#selectedLevelId;
+  }
+
+  get unlockedLevelIds() {
+    return [...this.#unlockedLevelIds];
+  }
+
+  get completedLevelIds() {
+    return [...this.#completedLevelIds];
+  }
+
   initialize() {
     if (this.#initialized) {
       return false;
     }
 
     this.input.initialize();
-    this.#level = new FirstLightLevel(
-      this.objectManager,
-      this.renderer.canvas,
-    );
+    this.#loadLevel(1);
     this.render();
     this.#initialized = true;
     return true;
@@ -91,6 +111,13 @@ export class Game {
       throw new Error(
         `Cannot transition game state from ${this.#state} to ${nextState}.`,
       );
+    }
+    if (
+      this.#state === GAME_STATES.MENU &&
+      nextState === GAME_STATES.PLAYING &&
+      !this.#unlockedLevelIds.has(this.#selectedLevelId)
+    ) {
+      throw new Error("Locked campaign levels cannot be started.");
     }
 
     this.#state = nextState;
@@ -133,6 +160,7 @@ export class Game {
     if (this.#level.failed) {
       this.setState(GAME_STATES.GAME_OVER);
     } else if (completed) {
+      this.#recordLevelCompletion();
       this.setState(GAME_STATES.LEVEL_COMPLETE);
     }
   }
@@ -141,15 +169,26 @@ export class Game {
     this.renderer.render();
     this.opticalNetwork.render(this.renderer.context);
     this.objectManager.render(this.renderer.context);
-    if (this.#level) {
+
+    if (this.#state === GAME_STATES.MENU) {
+      this.hud.render(this.renderer.context, {
+        state: this.#state,
+        campaign: this.#campaignContent(),
+      });
+    } else if (this.#level) {
       this.hud.render(this.renderer.context, {
         state: this.#state,
         ...this.#level.hudContent,
       });
     }
+
+    const stateLabel =
+      this.#state === GAME_STATES.MENU
+        ? "level selection"
+        : this.#state.toLowerCase().replace("_", " ");
     this.renderer.canvas.setAttribute(
       "aria-label",
-      `Bioluminescent Reef, The First Light, ${this.#state.toLowerCase().replace("_", " ")}`,
+      `Bioluminescent Reef, level ${this.#activeLevelId}: ${this.#level.name}, ${stateLabel}`,
     );
   }
 
@@ -184,17 +223,36 @@ export class Game {
       this.input.wasKeyPressed("Space");
     const pausePressed = this.input.wasKeyPressed("KeyP");
     const restartPressed = this.input.wasKeyPressed("KeyR");
+    const campaignPressed = this.input.wasKeyPressed("Escape");
 
-    if (this.#state === GAME_STATES.MENU && startPressed) {
-      this.setState(GAME_STATES.PLAYING);
+    if (this.#state === GAME_STATES.MENU) {
+      this.#handleCampaignSelection();
+      if (startPressed) {
+        if (this.#loadLevel(this.#selectedLevelId)) {
+          this.setState(GAME_STATES.PLAYING);
+        }
+      }
       return;
     }
 
     if (
-      this.#state === GAME_STATES.PLAYING &&
-      pausePressed
+      [GAME_STATES.PLAYING, GAME_STATES.PAUSED].includes(this.#state) &&
+      campaignPressed
     ) {
+      this.setState(GAME_STATES.MENU);
+      return;
+    }
+
+    if (this.#state === GAME_STATES.PLAYING && pausePressed) {
       this.setState(GAME_STATES.PAUSED);
+      return;
+    }
+
+    if (
+      [GAME_STATES.PLAYING, GAME_STATES.PAUSED].includes(this.#state) &&
+      restartPressed
+    ) {
+      this.#restartActiveLevel();
       return;
     }
 
@@ -204,21 +262,143 @@ export class Game {
     }
 
     if (
-      restartPressed &&
-      [
-        GAME_STATES.PLAYING,
-        GAME_STATES.PAUSED,
-        GAME_STATES.LEVEL_COMPLETE,
-        GAME_STATES.GAME_OVER,
-      ].includes(
-        this.#state,
-      )
+      [GAME_STATES.LEVEL_COMPLETE, GAME_STATES.GAME_OVER].includes(this.#state)
     ) {
-      this.#level.reset();
-      this.deviceInteraction.clearSelection();
-      if (this.#state !== GAME_STATES.PLAYING) {
-        this.setState(GAME_STATES.PLAYING);
+      if (restartPressed) {
+        this.#restartActiveLevel();
+      } else if (startPressed) {
+        this.setState(GAME_STATES.MENU);
       }
     }
+  }
+
+  #handleCampaignSelection() {
+    const leftPressed =
+      this.input.wasKeyPressed("ArrowLeft") ||
+      this.input.wasKeyPressed("ArrowUp");
+    const rightPressed =
+      this.input.wasKeyPressed("ArrowRight") ||
+      this.input.wasKeyPressed("ArrowDown");
+
+    if (leftPressed !== rightPressed) {
+      this.#selectNextUnlockedLevel(leftPressed ? -1 : 1);
+    }
+
+    for (const level of LEVEL_CONFIGS) {
+      if (
+        this.input.wasKeyPressed(`Digit${level.id}`) ||
+        this.input.wasKeyPressed(`Numpad${level.id}`)
+      ) {
+        this.#selectLevel(level.id);
+      }
+    }
+
+    if (this.input.wasMouseButtonPressed(LEFT_MOUSE_BUTTON)) {
+      const position = this.input.getMousePosition();
+      if (position.insideCanvas) {
+        for (let index = 0; index < LEVEL_CONFIGS.length; index += 1) {
+          const bounds = getLevelSelectionBounds(index);
+          if (
+            position.x >= bounds.x &&
+            position.x <= bounds.x + bounds.width &&
+            position.y >= bounds.y &&
+            position.y <= bounds.y + bounds.height
+          ) {
+            this.#selectLevel(LEVEL_CONFIGS[index].id);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  #selectNextUnlockedLevel(direction) {
+    const unlockedLevels = LEVEL_CONFIGS.filter((level) =>
+      this.#unlockedLevelIds.has(level.id),
+    );
+    const currentIndex = unlockedLevels.findIndex(
+      (level) => level.id === this.#selectedLevelId,
+    );
+    const nextIndex =
+      (currentIndex + direction + unlockedLevels.length) %
+      unlockedLevels.length;
+    this.#selectLevel(unlockedLevels[nextIndex].id);
+  }
+
+  #selectLevel(levelId) {
+    const configuration = getLevelConfig(levelId);
+    if (!configuration) {
+      return false;
+    }
+    if (!this.#unlockedLevelIds.has(levelId)) {
+      this.#campaignNotice = `LOCKED - complete ${getLevelConfig(levelId - 1).name} to unlock this level.`;
+      return false;
+    }
+
+    this.#selectedLevelId = levelId;
+    this.#campaignNotice = "";
+    return true;
+  }
+
+  #loadLevel(levelId) {
+    const configuration = getLevelConfig(levelId);
+    if (!configuration) {
+      throw new RangeError(`Unknown campaign level: ${levelId}`);
+    }
+    if (!this.#unlockedLevelIds.has(levelId)) {
+      this.#campaignNotice = `LOCKED - complete ${getLevelConfig(levelId - 1).name} to unlock this level.`;
+      return false;
+    }
+
+    this.deviceInteraction.clearSelection();
+    this.opticalNetwork.clear();
+    this.#level?.dispose();
+    this.objectManager.clear();
+
+    this.#level = new FirstLightLevel(
+      this.objectManager,
+      this.renderer.canvas,
+      configuration,
+    );
+    this.#activeLevelId = levelId;
+    this.#selectedLevelId = levelId;
+    this.#campaignNotice = "";
+    return true;
+  }
+
+  #restartActiveLevel() {
+    this.#loadLevel(this.#activeLevelId);
+    if (this.#state !== GAME_STATES.PLAYING) {
+      this.setState(GAME_STATES.PLAYING);
+    }
+  }
+
+  #recordLevelCompletion() {
+    this.#completedLevelIds.add(this.#activeLevelId);
+    const nextLevelId = this.#activeLevelId + 1;
+    if (getLevelConfig(nextLevelId)) {
+      this.#unlockedLevelIds.add(nextLevelId);
+      this.#selectedLevelId = nextLevelId;
+      this.#campaignNotice = `${getLevelConfig(nextLevelId).name} unlocked.`;
+    } else {
+      this.#selectedLevelId = this.#activeLevelId;
+      this.#campaignNotice = "All five levels complete.";
+    }
+  }
+
+  #campaignContent() {
+    return {
+      notice: this.#campaignNotice,
+      levels: LEVEL_CONFIGS.map((level, index) => ({
+        id: level.id,
+        name: level.name,
+        description: level.description,
+        difficulty: level.difficulty,
+        unlocked: this.#unlockedLevelIds.has(level.id),
+        completed: this.#completedLevelIds.has(level.id),
+        selected: this.#selectedLevelId === level.id,
+        bounds: getLevelSelectionBounds(index),
+      })),
+    };
   }
 }

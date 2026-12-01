@@ -7,99 +7,44 @@ import {
 } from "./opticalDevice.js";
 import { CrystalBalance } from "./physics.js";
 import { TideBarrier } from "./tideBarrier.js";
+import { LEVEL_CONFIGS } from "./levels.js";
 
-const SOURCE = Object.freeze({ x: 92, y: 300, radius: 17 });
-const BEAM = Object.freeze({
-  pivotX: 900,
-  pivotY: 218.62,
-  halfLength: 95,
-  thickness: 12,
-});
-const CRYSTAL_CONTACT_OFFSET = BEAM.thickness / 2 + 29 * 0.78;
-const MIRRORS = Object.freeze([
-  Object.freeze({
-    id: "first-light-mirror",
-    x: 340,
-    y: 290,
-    width: 84,
-    height: 20,
-    initialRotation: 0.42,
-  }),
-  Object.freeze({
-    id: "second-light-mirror",
-    x: 610,
-    y: 180,
-    width: 84,
-    height: 20,
-    initialRotation: 0.15,
-  }),
-]);
-const CRYSTAL = Object.freeze({
-  x: BEAM.pivotX,
-  y: BEAM.pivotY - CRYSTAL_CONTACT_OFFSET,
-  radius: 29,
-});
-const COMPLETION_STABILITY = 0.65;
-const OBSTACLES = Object.freeze([
-  Object.freeze({ id: "reef-shelf-west", x: 420, y: 350, width: 110, height: 85 }),
-  Object.freeze({ id: "reef-shelf-east", x: 710, y: 205, width: 100, height: 80 }),
-]);
-const TIDE_BARRIERS = Object.freeze([
-  Object.freeze({
-    id: "first-light-tide-barrier",
-    x: 832,
-    y: 125,
-    width: 28,
-    height: 115,
-    openDuration: 10000,
-    warningDuration: 4000,
-    growthDuration: 2500,
-    activeDuration: 3500,
-    retractionDuration: 2000,
-  }),
-]);
-const MAX_REFLECTIONS = 4;
-const MAX_RAY_DISTANCE = 1200;
 const MIRROR_ALIGNMENT_DISTANCE = 12;
 const CRYSTAL_ALIGNMENT_MARGIN = 14;
-const LEVEL_HUD_CONTENT = Object.freeze({
-  title: "THE FIRST LIGHT",
-  objective: "Arrows: aim mirrors  |  A / D: tilt the beam",
-  labels: Object.freeze([
-    Object.freeze({ text: "LIGHT SOURCE", x: SOURCE.x, y: SOURCE.y + 39 }),
-    ...MIRRORS.map((mirror, index) =>
+
+function createHudContent(configuration) {
+  const { source, mirrors, crystal, tideBarriers } = configuration;
+  return Object.freeze({
+    title: configuration.name.toUpperCase(),
+    objective: configuration.objective,
+    labels: Object.freeze([
       Object.freeze({
-        text: `MIRROR ${index + 1}`,
-        x: mirror.x + mirror.width / 2,
-        y: mirror.y + mirror.height / 2 + mirror.width / 2 + 18,
+        text: "LIGHT SOURCE",
+        x: source.x,
+        y: source.y + source.radius + 22,
       }),
-    ),
-    Object.freeze({
-      text: "CRYSTAL",
-      x: CRYSTAL.x,
-      y: CRYSTAL.y + CRYSTAL.radius + 22,
-    }),
-    ...TIDE_BARRIERS.map((barrier) =>
+      ...mirrors.map((mirror, index) =>
+        Object.freeze({
+          text: `MIRROR ${index + 1}`,
+          x: mirror.x + mirror.width / 2,
+          y: mirror.y + mirror.height / 2 + mirror.width / 2 + 18,
+        }),
+      ),
       Object.freeze({
-        text: "TIDE GATE",
-        x: barrier.x + barrier.width / 2,
-        y: barrier.y + barrier.height + 19,
+        text: "CRYSTAL",
+        x: crystal.x,
+        y: crystal.y + crystal.radius + 22,
       }),
-    ),
-  ]),
-});
-const BLOCKED_HUD_CONTENT = Object.freeze({
-  ...LEVEL_HUD_CONTENT,
-  feedback: "LIGHT BLOCKED - a calcified reef shelf stopped the beam.",
-});
-const TIDE_BLOCKED_HUD_CONTENT = Object.freeze({
-  ...LEVEL_HUD_CONTENT,
-  feedback: "LIGHT BLOCKED - the calcifying tide gate stopped the beam.",
-});
-const REFLECTION_LIMIT_HUD_CONTENT = Object.freeze({
-  ...LEVEL_HUD_CONTENT,
-  feedback: "LIGHT PATH LOST - adjust the mirrors to continue the route.",
-});
+      ...tideBarriers.map((barrier, index) =>
+        Object.freeze({
+          text: tideBarriers.length > 1 ? `TIDE GATE ${index + 1}` : "TIDE GATE",
+          x: barrier.x + barrier.width / 2,
+          y: barrier.y + barrier.height + 19,
+        }),
+      ),
+    ]),
+  });
+}
 
 const SOURCE_CONTEXT_METHODS = [
   "save",
@@ -152,15 +97,18 @@ const OBSTACLE_CONTEXT_METHODS = [
   "stroke",
 ];
 class LightSource extends GameObject {
-  constructor() {
+  #source;
+
+  constructor(levelId, source) {
     super({
-      id: "first-light-source",
+      id: `level-${levelId}-light-source`,
       type: "light-source",
-      x: SOURCE.x - SOURCE.radius,
-      y: SOURCE.y - SOURCE.radius,
-      width: SOURCE.radius * 2,
-      height: SOURCE.radius * 2,
+      x: source.x - source.radius,
+      y: source.y - source.radius,
+      width: source.radius * 2,
+      height: source.radius * 2,
     });
+    this.#source = source;
   }
 
   render(context) {
@@ -180,7 +128,13 @@ class LightSource extends GameObject {
       context.shadowColor = "#8df8ff";
       context.shadowBlur = 20;
       context.beginPath();
-      context.arc(SOURCE.x, SOURCE.y, SOURCE.radius, 0, Math.PI * 2);
+      context.arc(
+        this.#source.x,
+        this.#source.y,
+        this.#source.radius,
+        0,
+        Math.PI * 2,
+      );
       context.fillStyle = "#b9ffff";
       context.fill();
       context.strokeStyle = "#55d9f4";
@@ -195,15 +149,18 @@ class LightSource extends GameObject {
 }
 
 class BalanceBeam extends GameObject {
-  constructor() {
+  #beam;
+
+  constructor(levelId, beam) {
     super({
-      id: "first-light-balance-beam",
+      id: `level-${levelId}-balance-beam`,
       type: "balance-beam",
-      x: BEAM.pivotX - BEAM.halfLength,
-      y: BEAM.pivotY - BEAM.thickness / 2,
-      width: BEAM.halfLength * 2,
-      height: BEAM.thickness,
+      x: beam.pivotX - beam.halfLength,
+      y: beam.pivotY - beam.thickness / 2,
+      width: beam.halfLength * 2,
+      height: beam.thickness,
     });
+    this.#beam = beam;
   }
 
   render(context) {
@@ -220,26 +177,26 @@ class BalanceBeam extends GameObject {
     context.save();
     try {
       context.globalAlpha *= this.active ? 1 : 0.4;
-      context.translate(BEAM.pivotX, BEAM.pivotY);
+      context.translate(this.#beam.pivotX, this.#beam.pivotY);
       context.rotate(this.rotation);
       context.fillStyle = "#174b5b";
       context.fillRect(
-        -BEAM.halfLength,
-        -BEAM.thickness / 2,
-        BEAM.halfLength * 2,
-        BEAM.thickness,
+        -this.#beam.halfLength,
+        -this.#beam.thickness / 2,
+        this.#beam.halfLength * 2,
+        this.#beam.thickness,
       );
       context.strokeStyle = "#8be8e8";
       context.lineWidth = 2;
       context.strokeRect(
-        -BEAM.halfLength,
-        -BEAM.thickness / 2,
-        BEAM.halfLength * 2,
-        BEAM.thickness,
+        -this.#beam.halfLength,
+        -this.#beam.thickness / 2,
+        this.#beam.halfLength * 2,
+        this.#beam.thickness,
       );
       context.beginPath();
-      context.moveTo(-BEAM.halfLength * 0.78, 0);
-      context.lineTo(BEAM.halfLength * 0.78, 0);
+      context.moveTo(-this.#beam.halfLength * 0.78, 0);
+      context.lineTo(this.#beam.halfLength * 0.78, 0);
       context.strokeStyle = "rgba(204, 255, 246, 0.68)";
       context.lineWidth = 2;
       context.stroke();
@@ -251,9 +208,9 @@ class BalanceBeam extends GameObject {
     try {
       context.globalAlpha *= this.active ? 1 : 0.4;
       context.beginPath();
-      context.moveTo(BEAM.pivotX, BEAM.pivotY + 2);
-      context.lineTo(BEAM.pivotX - 18, BEAM.pivotY + 34);
-      context.lineTo(BEAM.pivotX + 18, BEAM.pivotY + 34);
+      context.moveTo(this.#beam.pivotX, this.#beam.pivotY + 2);
+      context.lineTo(this.#beam.pivotX - 18, this.#beam.pivotY + 34);
+      context.lineTo(this.#beam.pivotX + 18, this.#beam.pivotY + 34);
       context.closePath();
       context.fillStyle = "#123c4b";
       context.fill();
@@ -261,7 +218,7 @@ class BalanceBeam extends GameObject {
       context.lineWidth = 2;
       context.stroke();
       context.beginPath();
-      context.arc(BEAM.pivotX, BEAM.pivotY, 6, 0, Math.PI * 2);
+      context.arc(this.#beam.pivotX, this.#beam.pivotY, 6, 0, Math.PI * 2);
       context.fillStyle = "#d5ffff";
       context.fill();
       context.strokeStyle = "#69dce5";
@@ -317,25 +274,27 @@ class ReefObstacle extends GameObject {
 
 class CrystalTarget extends GameObject {
   #pulseTime = 0;
+  #radius;
 
-  constructor() {
+  constructor(levelId, crystal) {
     super({
-      id: "first-light-crystal",
+      id: `level-${levelId}-crystal`,
       type: "crystal-target",
-      x: CRYSTAL.x - CRYSTAL.radius,
-      y: CRYSTAL.y - CRYSTAL.radius,
-      width: CRYSTAL.radius * 2,
-      height: CRYSTAL.radius * 2,
+      x: crystal.x - crystal.radius,
+      y: crystal.y - crystal.radius,
+      width: crystal.radius * 2,
+      height: crystal.radius * 2,
     });
+    this.#radius = crystal.radius;
     this.illuminated = false;
   }
 
   get centerX() {
-    return this.x + CRYSTAL.radius;
+    return this.x + this.#radius;
   }
 
   get centerY() {
-    return this.y + CRYSTAL.radius;
+    return this.y + this.#radius;
   }
 
   setCenterPosition(x, y) {
@@ -343,8 +302,8 @@ class CrystalTarget extends GameObject {
       throw new RangeError("Crystal position must use finite coordinates.");
     }
 
-    this.x = x - CRYSTAL.radius;
-    this.y = y - CRYSTAL.radius;
+    this.x = x - this.#radius;
+    this.y = y - this.#radius;
     return this;
   }
 
@@ -368,8 +327,8 @@ class CrystalTarget extends GameObject {
     }
 
     const radius = this.illuminated
-      ? CRYSTAL.radius * (1.12 + Math.sin(this.#pulseTime * 2) * 0.035)
-      : CRYSTAL.radius;
+      ? this.#radius * (1.12 + Math.sin(this.#pulseTime * 2) * 0.035)
+      : this.#radius;
 
     context.save();
     try {
@@ -618,6 +577,9 @@ function getCanvasExitDistance(origin, direction, width, height) {
 export class FirstLightLevel {
   #objectManager;
   #canvas;
+  #configuration;
+  #hudContent;
+  #crystalContactOffset;
   #balance;
   #source;
   #beam;
@@ -630,8 +592,9 @@ export class FirstLightLevel {
   #hit = false;
   #blockedReason = null;
   #alignmentHint = "";
+  #registeredObjects = [];
 
-  constructor(objectManager, canvas) {
+  constructor(objectManager, canvas, configuration = LEVEL_CONFIGS[0]) {
     if (
       !objectManager ||
       typeof objectManager.registerObject !== "function" ||
@@ -642,13 +605,20 @@ export class FirstLightLevel {
     if (!canvas || !Number.isFinite(canvas.width) || !Number.isFinite(canvas.height)) {
       throw new TypeError("FirstLightLevel requires the game Canvas.");
     }
+    if (!LEVEL_CONFIGS.includes(configuration)) {
+      throw new RangeError("FirstLightLevel requires a configured campaign level.");
+    }
 
     this.#objectManager = objectManager;
     this.#canvas = canvas;
+    this.#configuration = configuration;
+    this.#hudContent = createHudContent(configuration);
+    this.#crystalContactOffset =
+      configuration.beam.thickness / 2 + configuration.crystal.radius * 0.78;
     this.#balance = new CrystalBalance({
-      halfBeamLength: BEAM.halfLength,
-      supportHalfWidth: CRYSTAL.radius * 0.42,
-      fallDistance: CRYSTAL.radius,
+      halfBeamLength: configuration.beam.halfLength,
+      supportHalfWidth: configuration.balance.supportHalfWidth,
+      fallDistance: configuration.balance.fallDistance,
     });
     this.#createScene();
     this.#syncCrystalAndBeam();
@@ -657,6 +627,18 @@ export class FirstLightLevel {
 
   get completed() {
     return this.#completed;
+  }
+
+  get id() {
+    return this.#configuration.id;
+  }
+
+  get name() {
+    return this.#configuration.name;
+  }
+
+  get objectCount() {
+    return this.#registeredObjects.length;
   }
 
   get failed() {
@@ -708,32 +690,38 @@ export class FirstLightLevel {
   }
 
   get hudContent() {
-    const levelContent = !this.#blockedReason
-      ? LEVEL_HUD_CONTENT
-      : this.#blockedReason === "reflection-limit"
-        ? REFLECTION_LIMIT_HUD_CONTENT
-        : this.#blockedReason === "tide-barrier"
-          ? TIDE_BLOCKED_HUD_CONTENT
-          : BLOCKED_HUD_CONTENT;
+    const feedback = {
+      "reef-obstacle": "LIGHT BLOCKED - a reef shelf stopped the beam.",
+      "tide-barrier": "LIGHT BLOCKED - a calcifying tide gate stopped the beam.",
+      "reflection-limit": "LIGHT PATH LOST - adjust the mirrors to continue the route.",
+    }[this.#blockedReason];
 
     const barrier = this.#tideBarriers[0];
-    const phaseLabel = {
-      open: `TIDE OPEN - clear for ${Math.ceil(barrier.phaseTimeRemaining / 1000)}s`,
-      warning: `TIDE WARNING - barrier grows in ${Math.ceil(barrier.phaseTimeRemaining / 1000)}s`,
-      growing: `BARRIER GROWING - ${Math.round(barrier.growthProgress * 100)}%`,
-      active: "BARRIER FULLY GROWN - LIGHT BLOCKED",
-      retracting: "BARRIER RECEDING - partial growth may still block",
-    }[barrier.phase];
+    let tide = null;
+    if (barrier) {
+      const phaseLabel = {
+        open: `TIDE OPEN - clear for ${Math.ceil(barrier.phaseTimeRemaining / 1000)}s`,
+        warning: `TIDE WARNING - barrier grows in ${Math.ceil(barrier.phaseTimeRemaining / 1000)}s`,
+        growing: `BARRIER GROWING - ${Math.round(barrier.growthProgress * 100)}%`,
+        active: "BARRIER FULLY GROWN - LIGHT BLOCKED",
+        retracting: "BARRIER RECEDING - partial growth may still block",
+      }[barrier.phase];
+      tide = {
+        phase: barrier.phase,
+        message:
+          this.#tideBarriers.length > 1
+            ? `TIDE GATES ${barrier.phase.toUpperCase()} - ${this.#tideBarriers.length} BARRIERS`
+            : phaseLabel,
+        timeRemainingRatio: 1 - barrier.phaseProgress,
+      };
+    }
 
     return {
-      ...levelContent,
+      ...this.#hudContent,
+      ...(feedback ? { feedback } : {}),
       hint: this.#alignmentHint,
       stability: this.#balance.stability,
-      tide: {
-        phase: barrier.phase,
-        message: phaseLabel,
-        timeRemainingRatio: 1 - barrier.phaseProgress,
-      },
+      tide,
     };
   }
 
@@ -754,7 +742,8 @@ export class FirstLightLevel {
     this.#crystal.illuminated = this.#hit && !this.#balance.isFalling;
     if (
       this.#crystal.illuminated &&
-      this.#balance.stability >= COMPLETION_STABILITY
+      this.#balance.stability >=
+        this.#configuration.balance.completionStability
     ) {
       this.#completed = true;
     }
@@ -765,7 +754,9 @@ export class FirstLightLevel {
   reset() {
     this.#balance.reset();
     for (let index = 0; index < this.#mirrors.length; index += 1) {
-      this.#mirrors[index].setRotation(MIRRORS[index].initialRotation);
+      this.#mirrors[index].setRotation(
+        this.#configuration.mirrors[index].initialRotation,
+      );
       this.#mirrors[index].setInteractionStatus(
         OPTICAL_DEVICE_INTERACTION_STATUS.IDLE,
       );
@@ -785,22 +776,38 @@ export class FirstLightLevel {
     this.#updateRayGeometry();
   }
 
+  dispose() {
+    for (const object of this.#registeredObjects) {
+      this.#objectManager.removeObject(object.id);
+    }
+    this.#registeredObjects = [];
+    this.#rays = [];
+    this.#mirrors = [];
+    this.#obstacles = [];
+    this.#tideBarriers = [];
+    return this;
+  }
+
   #createScene() {
-    this.#source = new LightSource();
-    this.#beam = new BalanceBeam();
-    this.#rays = Array.from({ length: MAX_REFLECTIONS + 1 }, (_, index) =>
-      new LightRay({
-        id: `first-light-ray-${index + 1}`,
-        x: SOURCE.x + SOURCE.radius,
-        y: SOURCE.y,
-        direction: 0,
-        length: this.#canvas.width,
-        intensity: 0.9,
-        color: index === 0 ? "#8df8ff" : "#b4faff",
-        visible: index === 0,
-      }),
+    const { id, source, beam, mirrors, obstacles, tideBarriers, crystal } =
+      this.#configuration;
+    this.#source = new LightSource(id, source);
+    this.#beam = new BalanceBeam(id, beam);
+    this.#rays = Array.from(
+      { length: this.#configuration.maxReflections + 1 },
+      (_, index) =>
+        new LightRay({
+          id: `level-${id}-ray-${index + 1}`,
+          x: source.x + source.radius,
+          y: source.y,
+          direction: 0,
+          length: this.#canvas.width,
+          intensity: 0.9,
+          color: index === 0 ? "#8df8ff" : "#b4faff",
+          visible: index === 0,
+        }),
     );
-    this.#mirrors = MIRRORS.map(
+    this.#mirrors = mirrors.map(
       ({ id, x, y, width, height, initialRotation }) =>
         new OpticalDevice({
           id,
@@ -813,13 +820,13 @@ export class FirstLightLevel {
           interactionStatus: OPTICAL_DEVICE_INTERACTION_STATUS.IDLE,
         }),
     );
-    this.#obstacles = OBSTACLES.map((obstacle) => new ReefObstacle(obstacle));
-    this.#tideBarriers = TIDE_BARRIERS.map(
+    this.#obstacles = obstacles.map((obstacle) => new ReefObstacle(obstacle));
+    this.#tideBarriers = tideBarriers.map(
       (barrier) => new TideBarrier(barrier),
     );
-    this.#crystal = new CrystalTarget();
+    this.#crystal = new CrystalTarget(id, crystal);
 
-    for (const object of [
+    this.#registeredObjects = [
       ...this.#rays,
       this.#beam,
       this.#source,
@@ -827,7 +834,8 @@ export class FirstLightLevel {
       ...this.#tideBarriers,
       this.#crystal,
       ...this.#mirrors,
-    ]) {
+    ];
+    for (const object of this.#registeredObjects) {
       this.#objectManager.registerObject(object);
     }
   }
@@ -844,20 +852,22 @@ export class FirstLightLevel {
     this.#beam.setRotation(angle);
     this.#crystal
       .setCenterPosition(
-        BEAM.pivotX +
+        this.#configuration.beam.pivotX +
           position * tangentX +
-          CRYSTAL_CONTACT_OFFSET * normalX -
+          this.#crystalContactOffset * normalX -
           fallOffset * normalX,
-        BEAM.pivotY +
+        this.#configuration.beam.pivotY +
           position * tangentY +
-          CRYSTAL_CONTACT_OFFSET * normalY -
+          this.#crystalContactOffset * normalY -
           fallOffset * normalY,
       )
       .setRotation(angle);
   }
 
   #updateRayGeometry() {
-    let origin = { x: SOURCE.x + SOURCE.radius, y: SOURCE.y };
+    const { source, crystal, maxRayDistance, maxReflections } =
+      this.#configuration;
+    let origin = { x: source.x + source.radius, y: source.y };
     let direction = 0;
     let usedRayCount = 0;
     let reflectionCount = 0;
@@ -866,7 +876,7 @@ export class FirstLightLevel {
     const target = {
       x: this.#crystal.centerX,
       y: this.#crystal.centerY,
-      radius: CRYSTAL.radius,
+      radius: crystal.radius,
     };
     this.#hit = false;
     this.#blockedReason = null;
@@ -883,7 +893,7 @@ export class FirstLightLevel {
             this.#canvas.width,
             this.#canvas.height,
           ),
-          MAX_RAY_DISTANCE,
+          maxRayDistance,
         ),
       };
 
@@ -1023,7 +1033,7 @@ export class FirstLightLevel {
       if (nearest.type !== "mirror") {
         break;
       }
-      if (reflectionCount >= MAX_REFLECTIONS) {
+      if (reflectionCount >= maxReflections) {
         this.#blockedReason = "reflection-limit";
         break;
       }

@@ -1,9 +1,15 @@
-const CONTEXT_METHODS = ["save", "restore", "fillRect", "fillText"];
+const CONTEXT_METHODS = [
+  "save",
+  "restore",
+  "fillRect",
+  "strokeRect",
+  "fillText",
+];
 
 const STATE_MESSAGES = Object.freeze({
   MENU: Object.freeze({
-    title: "THE FIRST LIGHT",
-    instruction: "Press ENTER to begin",
+    title: "CAMPAIGN",
+    instruction: "Choose an unlocked level",
   }),
   PAUSED: Object.freeze({
     title: "PAUSED",
@@ -11,11 +17,11 @@ const STATE_MESSAGES = Object.freeze({
   }),
   GAME_OVER: Object.freeze({
     title: "CRYSTAL LOST",
-    instruction: "The crystal fell from the beam. Press R to retry.",
+    instruction: "The crystal fell. Press R to retry or ENTER for the campaign.",
   }),
   LEVEL_COMPLETE: Object.freeze({
     title: "LEVEL COMPLETE",
-    instruction: "The crystal is illuminated. Press R to play again.",
+    instruction: "Press ENTER for the campaign or R to replay this level.",
   }),
 });
 
@@ -45,6 +51,7 @@ export class HUD {
       hint = "",
       stability = null,
       tide = null,
+      campaign = null,
     },
   ) {
     if (
@@ -53,6 +60,42 @@ export class HUD {
     ) {
       throw new TypeError("HUD rendering requires a Canvas 2D context.");
     }
+    if (state === "MENU") {
+      if (
+        !campaign ||
+        !Array.isArray(campaign.levels) ||
+        campaign.levels.length !== 5 ||
+        campaign.levels.some(
+          (level) =>
+            !level ||
+            typeof level.name !== "string" ||
+            typeof level.description !== "string" ||
+            typeof level.difficulty !== "string" ||
+            typeof level.unlocked !== "boolean" ||
+            typeof level.completed !== "boolean" ||
+            typeof level.selected !== "boolean" ||
+            !level.bounds ||
+            ![
+              level.bounds.x,
+              level.bounds.y,
+              level.bounds.width,
+              level.bounds.height,
+            ].every(Number.isFinite),
+        ) ||
+        typeof campaign.notice !== "string"
+      ) {
+        throw new TypeError("Campaign selection data is invalid.");
+      }
+
+      context.save();
+      try {
+        this.#drawCampaignSelection(context, campaign);
+      } finally {
+        context.restore();
+      }
+      return true;
+    }
+
     if (typeof title !== "string" || typeof objective !== "string") {
       throw new TypeError("HUD title and objective must be strings.");
     }
@@ -122,7 +165,7 @@ export class HUD {
       context.textAlign = "right";
       context.fillStyle = "rgba(218, 249, 250, 0.86)";
       context.font = "13px system-ui, sans-serif";
-      context.fillText("P: pause   R: restart", this.width - 22, 30);
+      context.fillText("P: pause   R: restart   ESC: campaign", this.width - 22, 30);
     } finally {
       context.restore();
     }
@@ -182,5 +225,100 @@ export class HUD {
     context.font = "18px system-ui, sans-serif";
     context.fillStyle = "#c7eef0";
     context.fillText(instruction, this.width / 2, this.height / 2 + 28);
+  }
+
+  #drawCampaignSelection(context, campaign) {
+    context.fillStyle = "rgba(1, 10, 27, 0.84)";
+    context.fillRect(0, 0, this.width, this.height);
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "#edffff";
+    context.font = "700 34px system-ui, sans-serif";
+    context.shadowColor = "#4fdde9";
+    context.shadowBlur = 14;
+    context.fillText("BIOLUMINESCENT REEF", this.width / 2, 54);
+    context.shadowBlur = 0;
+    context.font = "600 15px system-ui, sans-serif";
+    context.fillStyle = "#b9e8ef";
+    context.fillText("FIVE-LEVEL CAMPAIGN", this.width / 2, 88);
+
+    for (const level of campaign.levels) {
+      const { x, y, width, height } = level.bounds;
+      const fill = level.selected
+        ? "rgba(22, 89, 106, 0.94)"
+        : level.unlocked
+          ? "rgba(8, 43, 61, 0.92)"
+          : "rgba(11, 25, 39, 0.92)";
+      context.fillStyle = fill;
+      context.fillRect(x, y, width, height);
+      context.strokeStyle = level.selected
+        ? "#fff0a8"
+        : level.unlocked
+          ? "rgba(116, 235, 239, 0.72)"
+          : "rgba(117, 145, 153, 0.42)";
+      context.lineWidth = level.selected ? 3 : 1.5;
+      context.strokeRect(x, y, width, height);
+
+      context.textAlign = "left";
+      context.fillStyle = level.unlocked ? "#e7ffff" : "#91a9ad";
+      context.font = "600 16px system-ui, sans-serif";
+      context.fillText(`${level.id}. ${level.name}`, x + 14, y + 23, width - 28);
+
+      context.font = "12px system-ui, sans-serif";
+      context.fillStyle = level.unlocked ? "#c4e7e9" : "#899da2";
+      const words = level.description.split(/\s+/);
+      const lines = [];
+      let line = "";
+      for (const word of words) {
+        const candidate = line ? `${line} ${word}` : word;
+        if (candidate.length > 34 && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = candidate;
+        }
+      }
+      if (line) {
+        lines.push(line);
+      }
+      context.fillText(lines[0] ?? "", x + 14, y + 52, width - 28);
+      context.fillText(lines[1] ?? "", x + 14, y + 68, width - 28);
+
+      context.font = "600 11px system-ui, sans-serif";
+      context.fillStyle = level.completed
+        ? "#9af4df"
+        : level.unlocked
+          ? "#ffd18b"
+          : "#83969b";
+      const status = level.completed
+        ? "COMPLETE"
+        : level.unlocked
+          ? "UNLOCKED"
+          : "LOCKED";
+      context.fillText(status, x + 14, y + 96);
+      context.textAlign = "right";
+      context.fillStyle = level.unlocked ? "#b9e8ef" : "#83969b";
+      context.fillText(
+        level.difficulty.toUpperCase(),
+        x + width - 14,
+        y + 96,
+      );
+    }
+
+    context.textAlign = "center";
+    context.font = "600 14px system-ui, sans-serif";
+    context.fillStyle = campaign.notice ? "#ffd18b" : "#c8f5ed";
+    context.fillText(
+      campaign.notice || "Click a level or use arrow keys to select.",
+      this.width / 2,
+      500,
+    );
+    context.font = "13px system-ui, sans-serif";
+    context.fillStyle = "#b9e8ef";
+    context.fillText(
+      "ENTER: start   Arrows: choose unlocked level   Click: select   1-5: choose level",
+      this.width / 2,
+      542,
+    );
   }
 }

@@ -39,7 +39,8 @@ project root/
 ## Module responsibilities
 
 - `main.js` locates the canvas and starts the game.
-- `game.js` owns game initialization, lifecycle coordination, and the input manager.
+- `game.js` owns game initialization, lifecycle coordination, campaign progression,
+  level selection, and the input manager.
 - `renderer.js` owns the 2D canvas context and layered reef environment.
 - `input.js` tracks keyboard and mouse state independently of rendering and physics.
 - `gameObject.js` defines reusable objects with identity, transform, visibility,
@@ -58,16 +59,18 @@ project root/
   and rendered as regular game objects.
 - `tideBarrier.js` provides reusable calcifying barriers with deterministic
   warning, opening, growth, blocking, and retraction phases.
-- `firstLightLevel.js` builds the first playable puzzle, traces up to four
-  geometric mirror reflections, and checks crystal, reef-obstacle, and tide
-  barrier intersections.
+- `firstLightLevel.js` loads any of the five configured scenes, traces geometric
+  mirror reflections, and checks crystal, reef-obstacle, and tide-barrier
+  intersections.
 - `physics.js` simulates the damped balance beam, crystal sliding, stability,
   and fall state.
 - `collision.js` is reserved for collision detection.
 - `optics.js` is reserved for reusable optical utilities beyond the first
   level's geometric reflection.
-- `levels.js` holds five ordered configuration records with difficulty metadata.
-- `hud.js` renders the first level objective, scene labels, and state overlays.
+- `levels.js` defines the five named campaign levels, including their objectives,
+  device layouts, obstacles, balance thresholds, and tide cycles.
+- `hud.js` renders the campaign selection screen, level objectives, scene labels,
+  stability and tide indicators, and state overlays.
 - `audio.js` is reserved for sound management.
 
 ## Game loop and state
@@ -89,9 +92,9 @@ Environmental animation time advances through `renderer.update(deltaTime)` in
 the existing `PLAYING` update path.
 
 `game.objectManager` updates active objects and renders visible objects after
-the reef background. The first light level registers its source, two mirrors,
-opaque reef shelves, crystal target, and reusable ray segments when the game
-initializes.
+the reef background. A loaded level registers only its own source, mirrors,
+opaque reef shelves, crystal target, tide barriers, and ray segments. Loading
+another level disposes the previous scene and clears its optical connections.
 
 `game.opticalNetwork` stores connections between registered active optical
 devices. It draws subtle curved links between their current attachment points,
@@ -104,31 +107,38 @@ identifiers use `KeyboardEvent.code`; mouse coordinates are returned in Canvas
 drawing coordinates. Transient key and mouse events clear after each game-loop
 frame, and focus loss clears held inputs.
 
+The `MENU` state is the campaign screen. Level 1 is unlocked initially; a level
+is marked complete and the next level unlocks after successful completion.
+Unlocked levels remain available to replay for the current game session.
+Use the arrow keys or click an unlocked card to select a level, then press
+`Enter` to start it. Number keys select their matching unlocked level.
+
 During `PLAYING`, click a visible active optical device to select it; clicking
 empty Canvas space deselects it. `ArrowLeft` and `ArrowRight` rotate only the
-selected device anticlockwise and clockwise at the configurable default speed
-of pi radians per second (the first puzzle uses pi/12 radians per second for
-finer control). When a ray passes close to a mirror or the crystal, the HUD
-shows a subtle alignment hint.
+selected device anticlockwise and clockwise at pi/12 radians per second. When
+a ray passes close to a mirror or the crystal, the HUD shows a subtle alignment
+hint.
 
-Press `Enter` to start, `P` to pause/resume, and `R` to restart the first level.
-Click a mirror and use the arrow keys to aim it; use `A` and `D` to tilt the
-balance beam left and right. The beam eases back to level when released, while
-gravity and damping move the crystal along its surface. The stability meter
-falls as the crystal moves from the pivot and recovers as it returns. The
-crystal must be illuminated and stable to complete the level; it triggers
-`GAME_OVER` only after sliding off the supported beam edge.
+Press `P` to pause/resume and `R` to restart the active level. From the
+completion and failure screens, press `Enter` to return to the campaign; `R`
+replays or retries the active level. Press `Escape` during play or while paused
+to return to the campaign and select another unlocked level. Click a mirror and
+use the arrow keys to aim it; use `A` and `D` to tilt the balance beam left and
+right. The beam eases
+back to level when released, while gravity and damping move the crystal along
+its surface. The stability meter falls as the crystal moves from the pivot and
+recovers as it returns. Each level has its own completion stability threshold.
+The crystal triggers `GAME_OVER` only after sliding off the supported beam edge.
 
 The source beam intersects each mirror's rendered reflective surface and
 reflects using that surface's rotated orientation. Opaque reef shelves block
-the path. The calcifying tide gate cycles through a 10-second opening, a
-4-second warning, 2.5 seconds of growth, 3.5 seconds fully grown, and a
-2-second retraction. Partial growth blocks only the portion of the ray path it
-visibly occupies. The crystal illuminates only when a traced ray segment
+the path. Tide gates cycle through configurable opening, warning, growth,
+active, and retraction phases; partial growth blocks only the portion of the ray
+path it visibly occupies. A crystal illuminates only when a traced ray segment
 reaches its current target position.
 
-The remaining level content and audio remain unimplemented.
-No external assets or third-party dependencies are included.
+Audio remains unimplemented. No external assets or third-party dependencies
+are included.
 
 Serve the project root over HTTP when testing in a browser so the ES modules
 load consistently.
