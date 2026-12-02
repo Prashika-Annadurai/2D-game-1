@@ -53,6 +53,7 @@ export class Game {
   #unlockedLevelIds = new Set([1]);
   #completedLevelIds = new Set();
   #campaignNotice = "";
+  #lastReflectionCount = 0;
 
   constructor(canvas, { audioToggleButton = null } = {}) {
     this.renderer = new Renderer(canvas);
@@ -191,12 +192,12 @@ export class Game {
     const tiltInput =
       Number(this.input.isKeyPressed("KeyD")) -
       Number(this.input.isKeyPressed("KeyA"));
-    const previousReflectionCount = this.#level.reflectionCount;
     const crystalWasIlluminated = this.#level.crystal.illuminated;
     const completed = this.#level.update(deltaTime, tiltInput);
-    if (this.#level.reflectionCount > previousReflectionCount) {
+    if (this.#level.reflectionCount > this.#lastReflectionCount) {
       this.audio.playReflection();
     }
+    this.#lastReflectionCount = this.#level.reflectionCount;
     if (!crystalWasIlluminated && this.#level.crystal.illuminated) {
       this.audio.playCrystalActivation();
     }
@@ -411,6 +412,7 @@ export class Game {
       this.renderer.canvas,
       configuration,
     );
+    this.#lastReflectionCount = 0;
     this.#activeLevelId = levelId;
     this.#selectedLevelId = levelId;
     this.#campaignNotice = "";

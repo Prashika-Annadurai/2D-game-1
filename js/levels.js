@@ -61,7 +61,7 @@ export const LEVEL_CONFIGS = Object.freeze([
     requiredReflections: 2,
     maxRayDistance: 1200,
     mirrors: [
-      { id: "level-2-mirror-1", x: 260, y: 250, width: 84, height: 20, initialRotation: -0.1 },
+      { id: "level-2-mirror-1", x: 260, y: 250, width: 84, height: 20, initialRotation: 0.06 },
       { id: "level-2-mirror-2", x: 550, y: 175, width: 84, height: 20, initialRotation: 0.145 },
     ],
     bridges: [

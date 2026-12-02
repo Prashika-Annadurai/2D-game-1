@@ -38,6 +38,11 @@ canvas {
   background: #092733;
 }
 
+canvas:focus-visible {
+  outline: 3px solid #fff0a8;
+  outline-offset: 3px;
+}
+
 .audio-controls {
   display: flex;
   align-items: center;

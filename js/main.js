@@ -7,8 +7,10 @@ try {
     throw new Error('Expected a canvas element with id "game-canvas".');
   }
 
-  const game = new Game(canvas, {
-    audioToggleButton: document.querySelector("#audio-toggle"),
+  const audioToggleButton = document.querySelector("#audio-toggle");
+  const game = new Game(canvas, { audioToggleButton });
+  audioToggleButton?.addEventListener("click", () => {
+    canvas.focus({ preventScroll: true });
   });
   game.initialize();
   game.start();

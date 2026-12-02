@@ -56,7 +56,8 @@ const AUDIO_EVENTS = Object.freeze({
 });
 
 const MUSIC_DURATION_SECONDS = 16;
-const MASTER_VOLUME = 0.45;
+const MASTER_VOLUME = 0.7;
+const EFFECT_VOLUME_MULTIPLIER = 2;
 
 export class AudioManager {
   #button;
@@ -294,7 +295,7 @@ export class AudioManager {
       const gain = this.#musicGain.gain;
       gain.cancelScheduledValues(now);
       gain.setValueAtTime(gain.value, now);
-      gain.linearRampToValueAtTime(0.42, now + 1.2);
+      gain.linearRampToValueAtTime(0.65, now + 1.2);
     } catch (error) {
       this.#reportAudioError(error);
     }
@@ -320,7 +321,7 @@ export class AudioManager {
         0.2 * Math.sin(Math.PI * 2 * frequencies[2] * time) +
         0.13 * Math.sin(Math.PI * 2 * frequencies[3] * time) +
         0.08 * Math.sin(Math.PI * 2 * frequencies[4] * time);
-      samples[frame] = 0.18 * swell * chord;
+      samples[frame] = 0.4 * swell * chord;
     }
 
     const source = context.createBufferSource();
@@ -429,7 +430,10 @@ export class AudioManager {
           );
         }
         envelope.gain.setValueAtTime(0.0001, noteStart);
-        envelope.gain.linearRampToValueAtTime(note.volume, noteStart + 0.012);
+        envelope.gain.linearRampToValueAtTime(
+          note.volume * EFFECT_VOLUME_MULTIPLIER,
+          noteStart + 0.012,
+        );
         envelope.gain.exponentialRampToValueAtTime(0.0001, noteEnd);
         oscillator.connect(envelope);
         envelope.connect(this.#masterGain);
