@@ -59,9 +59,9 @@ project root/
   and rendered as regular game objects.
 - `tideBarrier.js` provides reusable calcifying barriers with deterministic
   warning, opening, growth, blocking, and retraction phases.
-- `firstLightLevel.js` loads any of the five configured scenes, traces geometric
-  mirror reflections, and checks crystal, reef-obstacle, and tide-barrier
-  intersections.
+-   `firstLightLevel.js` loads any of the five configured scenes, traces geometric
+  mirror reflections, and checks crystal, reef-obstacle, stress-bridge, and
+  tide-barrier intersections.
 - `physics.js` simulates the damped balance beam, crystal sliding, stability,
   and fall state.
 - `collision.js` is reserved for collision detection.
@@ -93,8 +93,9 @@ the existing `PLAYING` update path.
 
 `game.objectManager` updates active objects and renders visible objects after
 the reef background. A loaded level registers only its own source, mirrors,
-opaque reef shelves, crystal target, tide barriers, and ray segments. Loading
-another level disposes the previous scene and clears its optical connections.
+opaque reef shelves, stress bridges, crystal target, tide barriers, and ray
+segments. Loading another level disposes the previous scene and clears its
+optical connections.
 
 `game.opticalNetwork` stores connections between registered active optical
 devices. It draws subtle curved links between their current attachment points,
@@ -124,18 +125,26 @@ completion and failure screens, press `Enter` to return to the campaign; `R`
 replays or retries the active level. Press `Escape` during play or while paused
 to return to the campaign and select another unlocked level. Click a mirror and
 use the arrow keys to aim it; use `A` and `D` to tilt the balance beam left and
-right. The beam eases
-back to level when released, while gravity and damping move the crystal along
-its surface. The stability meter falls as the crystal moves from the pivot and
-recovers as it returns. Each level has its own completion stability threshold.
-The crystal triggers `GAME_OVER` only after sliding off the supported beam edge.
+right. The beam eases back to level when released, while gravity and damping
+move the crystal along its surface. The stability meter falls as the crystal
+moves from the pivot and recovers as it returns. Each level has its own
+completion stability threshold. The crystal triggers `GAME_OVER` only after
+sliding off the supported beam edge.
+
+`The Fragile Core` starts with its payload offset to the right and requires
+82% stability. Hold `A` to counterbalance it toward the beam center, then
+release so the beam can settle while you aim the mirrors.
 
 The source beam intersects each mirror's rendered reflective surface and
 reflects using that surface's rotated orientation. Opaque reef shelves block
-the path. Tide gates cycle through configurable opening, warning, growth,
-active, and retraction phases; partial growth blocks only the portion of the ray
-path it visibly occupies. A crystal illuminates only when a traced ray segment
-reaches its current target position.
+the path. In `Hidden Fractures` and `The Final Resonance`, transparent stress
+bridges show safe green bands and stressed red sections; rays must cross each
+bridge through its full safe band. Tide gates cycle through configurable
+opening, warning, growth, active, and retraction phases; partial growth blocks
+only the portion of the ray path it visibly occupies. Each level displays its
+objective and controls, with a delayed mechanics hint if the player gets stuck.
+A crystal illuminates only when a traced ray segment reaches its target and all
+level-specific route requirements are satisfied.
 
 Audio remains unimplemented. No external assets or third-party dependencies
 are included.

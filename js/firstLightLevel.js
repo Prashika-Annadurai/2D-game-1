@@ -17,6 +17,7 @@ function createHudContent(configuration) {
   return Object.freeze({
     title: configuration.name.toUpperCase(),
     objective: configuration.objective,
+    controls: configuration.controls,
     labels: Object.freeze([
       Object.freeze({
         text: "LIGHT SOURCE",
@@ -264,6 +265,102 @@ class ReefObstacle extends GameObject {
       context.strokeStyle = "rgba(137, 206, 204, 0.48)";
       context.lineWidth = 2;
       context.stroke();
+    } finally {
+      context.restore();
+    }
+
+    return true;
+  }
+}
+
+class StressBridge extends GameObject {
+  constructor({ id, x, y, width, height, safeStart, safeEnd }) {
+    if (
+      ![safeStart, safeEnd].every(Number.isFinite) ||
+      safeStart < 0 ||
+      safeEnd > 1 ||
+      safeStart >= safeEnd
+    ) {
+      throw new RangeError("Bridge safe-section bounds must be ordered fractions.");
+    }
+
+    super({ id, type: "transparent-stress-bridge", x, y, width, height });
+    this.safeStart = safeStart;
+    this.safeEnd = safeEnd;
+  }
+
+  getSafeBounds() {
+    return {
+      top: this.y + this.height * this.safeStart,
+      bottom: this.y + this.height * this.safeEnd,
+    };
+  }
+
+  render(context) {
+    if (!this.visible) {
+      return false;
+    }
+    if (
+      !context ||
+      OBSTACLE_CONTEXT_METHODS.some((method) => typeof context[method] !== "function")
+    ) {
+      throw new TypeError("Stress bridge rendering requires a Canvas 2D context.");
+    }
+
+    const safeTop = this.y + this.height * this.safeStart;
+    const safeHeight = this.height * (this.safeEnd - this.safeStart);
+
+    context.save();
+    try {
+      context.globalAlpha *= this.active ? 1 : 0.4;
+      context.fillStyle = "rgba(102, 210, 230, 0.13)";
+      context.fillRect(this.x, this.y, this.width, this.height);
+      context.strokeStyle = "rgba(174, 245, 255, 0.72)";
+      context.lineWidth = 2;
+      context.strokeRect(this.x, this.y, this.width, this.height);
+
+      context.fillStyle = "rgba(82, 231, 173, 0.36)";
+      context.fillRect(this.x + 1, safeTop, this.width - 2, safeHeight);
+      context.strokeStyle = "rgba(157, 255, 208, 0.95)";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(this.x - 4, safeTop);
+      context.lineTo(this.x + this.width + 4, safeTop);
+      context.moveTo(this.x - 4, safeTop + safeHeight);
+      context.lineTo(this.x + this.width + 4, safeTop + safeHeight);
+      context.stroke();
+
+      context.strokeStyle = "rgba(255, 131, 117, 0.9)";
+      context.lineWidth = 1.5;
+      const dangerZones = [
+        [this.y + 6, Math.max(0, safeTop - this.y - 6)],
+        [
+          safeTop + safeHeight + 6,
+          Math.max(0, this.y + this.height - safeTop - safeHeight - 6),
+        ],
+      ];
+      for (const [zoneTop, zoneHeight] of dangerZones) {
+        if (zoneHeight <= 0) {
+          continue;
+        }
+        for (let offset = 0; offset < zoneHeight; offset += 12) {
+          const lineY = zoneTop + offset;
+          context.beginPath();
+          context.moveTo(this.x + 2, lineY);
+          context.lineTo(this.x + this.width - 2, Math.min(lineY + 7, zoneTop + zoneHeight));
+          context.stroke();
+        }
+      }
+
+      context.fillStyle = "#baffd8";
+      context.font = "600 10px system-ui, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("SAFE", this.x + this.width / 2, safeTop + safeHeight / 2);
+      context.font = "9px system-ui, sans-serif";
+      context.fillStyle = "#ffd1c9";
+      context.fillText("STRESS", this.x + this.width / 2, this.y + 12);
+      context.fillText("STRESS", this.x + this.width / 2, this.y + this.height - 11);
     } finally {
       context.restore();
     }
@@ -586,6 +683,7 @@ export class FirstLightLevel {
   #rays = [];
   #mirrors = [];
   #obstacles = [];
+  #bridges = [];
   #tideBarriers = [];
   #crystal;
   #completed = false;
@@ -593,6 +691,7 @@ export class FirstLightLevel {
   #blockedReason = null;
   #alignmentHint = "";
   #registeredObjects = [];
+  #timeSinceStart = 0;
 
   constructor(objectManager, canvas, configuration = LEVEL_CONFIGS[0]) {
     if (
@@ -619,6 +718,7 @@ export class FirstLightLevel {
       halfBeamLength: configuration.beam.halfLength,
       supportHalfWidth: configuration.balance.supportHalfWidth,
       fallDistance: configuration.balance.fallDistance,
+      initialPosition: configuration.balance.initialPosition ?? 0,
     });
     this.#createScene();
     this.#syncCrystalAndBeam();
@@ -681,6 +781,10 @@ export class FirstLightLevel {
     return [...this.#obstacles];
   }
 
+  get bridges() {
+    return [...this.#bridges];
+  }
+
   get tideBarriers() {
     return [...this.#tideBarriers];
   }
@@ -693,6 +797,9 @@ export class FirstLightLevel {
     const feedback = {
       "reef-obstacle": "LIGHT BLOCKED - a reef shelf stopped the beam.",
       "tide-barrier": "LIGHT BLOCKED - a calcifying tide gate stopped the beam.",
+      "unsafe-bridge": "LIGHT BLOCKED - the beam crossed a stressed bridge section.",
+      "bridge-missed": "LIGHT PATH MISSED - guide the beam through every green bridge band.",
+      "route-incomplete": `INCOMPLETE ROUTE - reflect from all ${this.#configuration.requiredReflections} mirrors before the crystal.`,
       "reflection-limit": "LIGHT PATH LOST - adjust the mirrors to continue the route.",
     }[this.#blockedReason];
 
@@ -719,7 +826,11 @@ export class FirstLightLevel {
     return {
       ...this.#hudContent,
       ...(feedback ? { feedback } : {}),
-      hint: this.#alignmentHint,
+      hint:
+        this.#alignmentHint ||
+        (this.#timeSinceStart >= this.#configuration.hintDelay
+          ? this.#configuration.hint
+          : ""),
       stability: this.#balance.stability,
       tide,
     };
@@ -736,6 +847,7 @@ export class FirstLightLevel {
       return this.#completed;
     }
 
+    this.#timeSinceStart += deltaTime;
     this.#balance.update(deltaTime, tiltInput);
     this.#syncCrystalAndBeam();
     this.#updateRayGeometry();
@@ -764,6 +876,7 @@ export class FirstLightLevel {
     this.#completed = false;
     this.#hit = false;
     this.#blockedReason = null;
+    this.#timeSinceStart = 0;
     this.#crystal.illuminated = false;
     this.#crystal.resetAnimation();
     for (const ray of this.#rays) {
@@ -784,17 +897,31 @@ export class FirstLightLevel {
     this.#rays = [];
     this.#mirrors = [];
     this.#obstacles = [];
+    this.#bridges = [];
     this.#tideBarriers = [];
     return this;
   }
 
   #createScene() {
-    const { id, source, beam, mirrors, obstacles, tideBarriers, crystal } =
+    const {
+      id,
+      source,
+      beam,
+      mirrors,
+      bridges,
+      obstacles,
+      tideBarriers,
+      crystal,
+    } =
       this.#configuration;
     this.#source = new LightSource(id, source);
     this.#beam = new BalanceBeam(id, beam);
+      this.#bridges = bridges.map((bridge) => new StressBridge(bridge));
     this.#rays = Array.from(
-      { length: this.#configuration.maxReflections + 1 },
+      {
+        length:
+          this.#configuration.maxReflections + this.#bridges.length + 1,
+      },
       (_, index) =>
         new LightRay({
           id: `level-${id}-ray-${index + 1}`,
@@ -828,6 +955,7 @@ export class FirstLightLevel {
 
     this.#registeredObjects = [
       ...this.#rays,
+      ...this.#bridges,
       this.#beam,
       this.#source,
       ...this.#obstacles,
@@ -872,6 +1000,7 @@ export class FirstLightLevel {
     let usedRayCount = 0;
     let reflectionCount = 0;
     const visitedMirrors = new Set();
+    const passedBridges = new Set();
     let lastMirrorIndex = null;
     const target = {
       x: this.#crystal.centerX,
@@ -948,6 +1077,46 @@ export class FirstLightLevel {
         }
       }
 
+      for (const bridge of this.#bridges) {
+        if (!bridge.active || passedBridges.has(bridge.id)) {
+          continue;
+        }
+
+        const intersection = getRayRectangleIntersection(
+          origin,
+          direction,
+          bridge,
+        );
+        if (
+          intersection &&
+          (intersection.distance > 1e-5 || intersection.startsInside) &&
+          intersection.distance < nearest.distance
+        ) {
+          const directionX = Math.cos(direction);
+          const directionY = Math.sin(direction);
+          let safe = false;
+          if (Math.abs(directionX) > 1e-8) {
+            const safeBounds = bridge.getSafeBounds();
+            const safeStartX =
+              directionX > 0 ? bridge.x : bridge.x + bridge.width;
+            const safeEndX =
+              directionX > 0 ? bridge.x + bridge.width : bridge.x;
+            const safeStartY =
+              origin.y +
+              directionY * ((safeStartX - origin.x) / directionX);
+            const safeEndY =
+              origin.y +
+              directionY * ((safeEndX - origin.x) / directionX);
+            safe =
+              safeStartY >= safeBounds.top &&
+              safeStartY <= safeBounds.bottom &&
+              safeEndY >= safeBounds.top &&
+              safeEndY <= safeBounds.bottom;
+          }
+          nearest = { type: "bridge", bridge, safe, ...intersection };
+        }
+      }
+
       for (const mirror of this.#mirrors) {
         if (!mirror.active || visitedMirrors.has(mirror.id)) {
           continue;
@@ -1019,7 +1188,16 @@ export class FirstLightLevel {
       usedRayCount += 1;
 
       if (nearest.type === "crystal") {
-        this.#hit = true;
+        const bridgesComplete = passedBridges.size === this.#bridges.length;
+        const reflectionsComplete =
+          visitedMirrors.size >=
+          this.#configuration.requiredReflections;
+        this.#hit = bridgesComplete && reflectionsComplete;
+        if (!this.#hit) {
+          this.#blockedReason = !bridgesComplete
+            ? "bridge-missed"
+            : "route-incomplete";
+        }
         break;
       }
       if (nearest.type === "obstacle") {
@@ -1029,6 +1207,25 @@ export class FirstLightLevel {
       if (nearest.type === "tide-barrier") {
         this.#blockedReason = "tide-barrier";
         break;
+      }
+      if (nearest.type === "bridge") {
+        if (!nearest.safe) {
+          this.#blockedReason = "unsafe-bridge";
+          break;
+        }
+
+        passedBridges.add(nearest.bridge.id);
+        const directionX = Math.cos(direction);
+        const exitX =
+          directionX > 0
+            ? nearest.bridge.x + nearest.bridge.width
+            : nearest.bridge.x;
+        const exitDistance = (exitX - origin.x) / directionX + 1e-4;
+        origin = {
+          x: origin.x + directionX * exitDistance,
+          y: origin.y + Math.sin(direction) * exitDistance,
+        };
+        continue;
       }
       if (nearest.type !== "mirror") {
         break;

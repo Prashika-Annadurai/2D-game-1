@@ -46,6 +46,7 @@ export class HUD {
       state,
       title,
       objective,
+      controls,
       labels = [],
       feedback = "",
       hint = "",
@@ -96,8 +97,12 @@ export class HUD {
       return true;
     }
 
-    if (typeof title !== "string" || typeof objective !== "string") {
-      throw new TypeError("HUD title and objective must be strings.");
+    if (
+      typeof title !== "string" ||
+      typeof objective !== "string" ||
+      typeof controls !== "string"
+    ) {
+      throw new TypeError("HUD title, objective, and controls must be strings.");
     }
     if (typeof hint !== "string") {
       throw new TypeError("HUD alignment hint must be a string.");
@@ -137,7 +142,7 @@ export class HUD {
       context.fillText(title, this.width / 2, 42);
       context.font = "14px system-ui, sans-serif";
       context.fillStyle = "#b9e8ef";
-      context.fillText(objective, this.width / 2, 66);
+      context.fillText(objective, this.width / 2, 66, this.width * 0.47);
 
       context.font = "13px system-ui, sans-serif";
       context.fillStyle = "#d6f7fa";
@@ -156,6 +161,11 @@ export class HUD {
         context.font = "600 12px system-ui, sans-serif";
         context.fillText(hint, this.width / 2, 168);
       }
+
+      context.textAlign = "center";
+      context.fillStyle = "rgba(218, 249, 250, 0.88)";
+      context.font = "12px system-ui, sans-serif";
+      context.fillText(controls, this.width / 2, this.height - 18, this.width - 36);
 
       const stateMessage = STATE_MESSAGES[state];
       if (stateMessage) {
