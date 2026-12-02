@@ -11,6 +11,8 @@ import { LEVEL_CONFIGS } from "./levels.js";
 
 const MIRROR_ALIGNMENT_DISTANCE = 12;
 const CRYSTAL_ALIGNMENT_MARGIN = 14;
+const RAY_INTERSECTION_EPSILON = 1e-8;
+const RAY_ORIGIN_EPSILON = 1e-4;
 
 function createHudContent(configuration) {
   const { source, mirrors, crystal, tideBarriers } = configuration;
@@ -369,6 +371,23 @@ class StressBridge extends GameObject {
   }
 }
 
+function getCrystalVertices(centerX, centerY, radius, rotation) {
+  const shape = [
+    [0, -1],
+    [0.68, -0.18],
+    [0.42, 0.78],
+    [-0.42, 0.78],
+    [-0.68, -0.18],
+  ];
+  const cosine = Math.cos(rotation);
+  const sine = Math.sin(rotation);
+
+  return shape.map(([x, y]) => ({
+    x: centerX + radius * (x * cosine - y * sine),
+    y: centerY + radius * (x * sine + y * cosine),
+  }));
+}
+
 class CrystalTarget extends GameObject {
   #pulseTime = 0;
   #radius;
@@ -392,6 +411,15 @@ class CrystalTarget extends GameObject {
 
   get centerY() {
     return this.y + this.#radius;
+  }
+
+  getCollisionVertices() {
+    return getCrystalVertices(
+      this.centerX,
+      this.centerY,
+      this.#radius,
+      this.rotation,
+    );
   }
 
   setCenterPosition(x, y) {
@@ -434,12 +462,12 @@ class CrystalTarget extends GameObject {
       context.rotate(this.rotation);
       context.shadowColor = this.illuminated ? "#fff2a1" : "#7befff";
       context.shadowBlur = this.illuminated ? 30 : 10;
+      const vertices = getCrystalVertices(0, 0, radius, 0);
       context.beginPath();
-      context.moveTo(0, -radius);
-      context.lineTo(radius * 0.68, -radius * 0.18);
-      context.lineTo(radius * 0.42, radius * 0.78);
-      context.lineTo(-radius * 0.42, radius * 0.78);
-      context.lineTo(-radius * 0.68, -radius * 0.18);
+      context.moveTo(vertices[0].x, vertices[0].y);
+      for (let index = 1; index < vertices.length; index += 1) {
+        context.lineTo(vertices[index].x, vertices[index].y);
+      }
       context.closePath();
       context.fillStyle = this.illuminated
         ? "rgba(255, 236, 151, 0.9)"
@@ -497,59 +525,89 @@ function getRayMirrorIntersection(rayX, rayY, direction, mirror) {
   const offset = { x: start.x - rayX, y: start.y - rayY };
   const denominator = cross(rayDirection, segment);
 
-  if (Math.abs(denominator) < 1e-8) {
+  if (Math.abs(denominator) < RAY_INTERSECTION_EPSILON) {
     return null;
   }
 
   const rayDistance = cross(offset, segment) / denominator;
   const segmentRatio = cross(offset, rayDirection) / denominator;
-  if (rayDistance < 0 || segmentRatio < 0 || segmentRatio > 1) {
+  if (
+    rayDistance < -RAY_INTERSECTION_EPSILON ||
+    segmentRatio < -RAY_INTERSECTION_EPSILON ||
+    segmentRatio > 1 + RAY_INTERSECTION_EPSILON
+  ) {
     return null;
   }
 
+  const distance = Math.max(0, rayDistance);
   return {
-    x: rayX + rayDirection.x * rayDistance,
-    y: rayY + rayDirection.y * rayDistance,
-    distance: rayDistance,
+    x: rayX + rayDirection.x * distance,
+    y: rayY + rayDirection.y * distance,
+    distance,
     tangentX: tangent.x,
     tangentY: tangent.y,
   };
 }
 
-function getRayCircleIntersection(origin, direction, circle) {
-  const directionX = Math.cos(direction);
-  const directionY = Math.sin(direction);
-  const offsetX = origin.x - circle.x;
-  const offsetY = origin.y - circle.y;
-  if (offsetX * offsetX + offsetY * offsetY <= circle.radius * circle.radius) {
+function isPointInsidePolygon(point, vertices) {
+  let inside = false;
+
+  for (let index = 0, previous = vertices.length - 1; index < vertices.length; previous = index, index += 1) {
+    const currentVertex = vertices[index];
+    const previousVertex = vertices[previous];
+    const crossesHorizontalRay =
+      (currentVertex.y > point.y) !== (previousVertex.y > point.y);
+    if (
+      crossesHorizontalRay &&
+      point.x <
+        ((previousVertex.x - currentVertex.x) *
+          (point.y - currentVertex.y)) /
+          (previousVertex.y - currentVertex.y) +
+          currentVertex.x
+    ) {
+      inside = !inside;
+    }
+  }
+
+  return inside;
+}
+
+function getRayPolygonIntersection(origin, direction, vertices) {
+  if (isPointInsidePolygon(origin, vertices)) {
     return { distance: 0 };
   }
 
-  const projection = offsetX * directionX + offsetY * directionY;
-  const discriminant =
-    projection * projection -
-    (offsetX * offsetX + offsetY * offsetY - circle.radius * circle.radius);
+  const directionX = Math.cos(direction);
+  const directionY = Math.sin(direction);
+  const rayDirection = { x: directionX, y: directionY };
+  let nearestDistance = Infinity;
 
-  const discriminantTolerance =
-    Number.EPSILON *
-    Math.max(
-      projection * projection,
-      offsetX * offsetX + offsetY * offsetY,
-      circle.radius * circle.radius,
-      1,
-    ) *
-    8;
-  if (discriminant < -discriminantTolerance) {
-    return null;
+  for (let index = 0; index < vertices.length; index += 1) {
+    const start = vertices[index];
+    const end = vertices[(index + 1) % vertices.length];
+    const segment = { x: end.x - start.x, y: end.y - start.y };
+    const offset = { x: start.x - origin.x, y: start.y - origin.y };
+    const denominator = cross(rayDirection, segment);
+    if (Math.abs(denominator) < RAY_INTERSECTION_EPSILON) {
+      continue;
+    }
+
+    const distance = cross(offset, segment) / denominator;
+    const segmentRatio = cross(offset, rayDirection) / denominator;
+    if (
+      distance < -RAY_INTERSECTION_EPSILON ||
+      segmentRatio < -RAY_INTERSECTION_EPSILON ||
+      segmentRatio > 1 + RAY_INTERSECTION_EPSILON
+    ) {
+      continue;
+    }
+
+    nearestDistance = Math.min(nearestDistance, Math.max(0, distance));
   }
 
-  const root = Math.sqrt(Math.max(0, discriminant));
-  const nearDistance = -projection - root;
-  const farDistance = -projection + root;
-  const distance =
-    nearDistance >= 0 ? nearDistance : farDistance >= 0 ? farDistance : null;
-
-  return distance === null ? null : { distance };
+  return Number.isFinite(nearestDistance)
+    ? { distance: nearestDistance }
+    : null;
 }
 
 function getRayPointDistance(origin, direction, point, maximumDistance) {
@@ -587,20 +645,67 @@ function getRayMirrorProximity(origin, direction, maximumDistance, mirror) {
   return distances.length > 0 ? Math.min(...distances) : null;
 }
 
-function getRayCrystalProximity(origin, direction, maximumDistance, crystal) {
-  const directionX = Math.cos(direction);
-  const directionY = Math.sin(direction);
-  const distanceAlongRay =
-    (crystal.x - origin.x) * directionX +
-    (crystal.y - origin.y) * directionY;
+function getPointSegmentDistance(point, start, end) {
+  const segmentX = end.x - start.x;
+  const segmentY = end.y - start.y;
+  const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+  const projection =
+    segmentLengthSquared === 0
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            1,
+            ((point.x - start.x) * segmentX +
+              (point.y - start.y) * segmentY) /
+              segmentLengthSquared,
+          ),
+        );
+  return Math.hypot(
+    point.x - (start.x + projection * segmentX),
+    point.y - (start.y + projection * segmentY),
+  );
+}
 
-  if (distanceAlongRay < 0 || distanceAlongRay > maximumDistance) {
-    return null;
+function getRayPolygonProximity(origin, direction, maximumDistance, vertices) {
+  const intersection = getRayPolygonIntersection(origin, direction, vertices);
+  if (intersection && intersection.distance <= maximumDistance) {
+    return 0;
   }
 
-  const closestX = origin.x + directionX * distanceAlongRay;
-  const closestY = origin.y + directionY * distanceAlongRay;
-  return Math.hypot(crystal.x - closestX, crystal.y - closestY) - crystal.radius;
+  const directionX = Math.cos(direction);
+  const directionY = Math.sin(direction);
+  const rayEnd = {
+    x: origin.x + directionX * maximumDistance,
+    y: origin.y + directionY * maximumDistance,
+  };
+  let proximity = Infinity;
+
+  for (let index = 0; index < vertices.length; index += 1) {
+    const start = vertices[index];
+    const end = vertices[(index + 1) % vertices.length];
+    const vertexProjection = Math.max(
+      0,
+      Math.min(
+        maximumDistance,
+        (start.x - origin.x) * directionX +
+          (start.y - origin.y) * directionY,
+      ),
+    );
+    const closestRayPoint = {
+      x: origin.x + directionX * vertexProjection,
+      y: origin.y + directionY * vertexProjection,
+    };
+
+    proximity = Math.min(
+      proximity,
+      Math.hypot(start.x - closestRayPoint.x, start.y - closestRayPoint.y),
+      getPointSegmentDistance(origin, start, end),
+      getPointSegmentDistance(rayEnd, start, end),
+    );
+  }
+
+  return proximity;
 }
 
 function getRayRectangleIntersection(origin, direction, rectangle) {
@@ -1026,10 +1131,10 @@ export class FirstLightLevel {
         ),
       };
 
-      const targetIntersection = getRayCircleIntersection(
+      const targetIntersection = getRayPolygonIntersection(
         origin,
         direction,
-        target,
+        this.#crystal.getCollisionVertices(),
       );
       if (
         targetIntersection &&
@@ -1138,16 +1243,15 @@ export class FirstLightLevel {
       }
 
       if (nearest.type === "canvas-edge") {
-        const crystalProximity = getRayCrystalProximity(
+        const crystalProximity = getRayPolygonProximity(
           origin,
           direction,
           nearest.distance,
-          target,
+          this.#crystal.getCollisionVertices(),
         );
         if (
-          reflectionCount >= this.#mirrors.length &&
+          reflectionCount >= this.#configuration.requiredReflections &&
           crystalProximity !== null &&
-          crystalProximity > 0 &&
           crystalProximity <= CRYSTAL_ALIGNMENT_MARGIN
         ) {
           this.#alignmentHint = `CRYSTAL NEARLY ALIGNED - fine-tune MIRROR ${lastMirrorIndex + 1}.`;
@@ -1238,14 +1342,23 @@ export class FirstLightLevel {
       visitedMirrors.add(nearest.mirror.id);
       lastMirrorIndex = this.#mirrors.indexOf(nearest.mirror);
       const incident = { x: Math.cos(direction), y: Math.sin(direction) };
-      const projection =
-        incident.x * nearest.tangentX + incident.y * nearest.tangentY;
-      const reflected = {
-        x: 2 * projection * nearest.tangentX - incident.x,
-        y: 2 * projection * nearest.tangentY - incident.y,
+      const normal = {
+        x: -nearest.tangentY,
+        y: nearest.tangentX,
       };
-      direction = Math.atan2(reflected.y, reflected.x);
-      origin = { x: nearest.x, y: nearest.y };
+      const projection = incident.x * normal.x + incident.y * normal.y;
+      const reflected = {
+        x: incident.x - 2 * projection * normal.x,
+        y: incident.y - 2 * projection * normal.y,
+      };
+      const reflectedLength = Math.hypot(reflected.x, reflected.y);
+      const reflectedX = reflected.x / reflectedLength;
+      const reflectedY = reflected.y / reflectedLength;
+      direction = Math.atan2(reflectedY, reflectedX);
+      origin = {
+        x: nearest.x + reflectedX * RAY_ORIGIN_EPSILON,
+        y: nearest.y + reflectedY * RAY_ORIGIN_EPSILON,
+      };
       reflectionCount += 1;
     }
 

@@ -38,7 +38,7 @@ export const LEVEL_CONFIGS = Object.freeze([
     requiredReflections: 1,
     maxRayDistance: 1200,
     mirrors: [
-      { id: "level-1-mirror-1", x: 360, y: 290, width: 84, height: 20, initialRotation: 0.42 },
+      { id: "level-1-mirror-1", x: 360, y: 290, width: 84, height: 20, initialRotation: 0.24 },
     ],
     bridges: [],
     obstacles: [],
@@ -62,7 +62,7 @@ export const LEVEL_CONFIGS = Object.freeze([
     maxRayDistance: 1200,
     mirrors: [
       { id: "level-2-mirror-1", x: 260, y: 250, width: 84, height: 20, initialRotation: -0.1 },
-      { id: "level-2-mirror-2", x: 550, y: 175, width: 84, height: 20, initialRotation: 1 },
+      { id: "level-2-mirror-2", x: 550, y: 175, width: 84, height: 20, initialRotation: 0.145 },
     ],
     bridges: [
       {
@@ -71,8 +71,8 @@ export const LEVEL_CONFIGS = Object.freeze([
         y: 205,
         width: 16,
         height: 70,
-        safeStart: 0.24,
-        safeEnd: 0.58,
+        safeStart: 0.18,
+        safeEnd: 0.52,
       },
     ],
     obstacles: [
@@ -134,7 +134,7 @@ export const LEVEL_CONFIGS = Object.freeze([
     mirrors: [
       { id: "level-4-mirror-1", x: 215, y: 260, width: 84, height: 20, initialRotation: 0.4 },
       { id: "level-4-mirror-2", x: 430, y: 190, width: 84, height: 20, initialRotation: -0.25 },
-      { id: "level-4-mirror-3", x: 640, y: 275, width: 84, height: 20, initialRotation: 0.3 },
+      { id: "level-4-mirror-3", x: 640, y: 275, width: 84, height: 20, initialRotation: 0.28 },
     ],
     bridges: [],
     obstacles: [
@@ -188,7 +188,7 @@ export const LEVEL_CONFIGS = Object.freeze([
       { id: "level-5-mirror-1", x: 193, y: 310, width: 84, height: 20, initialRotation: 0.15 },
       { id: "level-5-mirror-2", x: 373, y: 230, width: 84, height: 20, initialRotation: -0.35 },
       { id: "level-5-mirror-3", x: 553, y: 290, width: 84, height: 20, initialRotation: 0.4 },
-      { id: "level-5-mirror-4", x: 718, y: 195, width: 84, height: 20, initialRotation: -0.2 },
+      { id: "level-5-mirror-4", x: 718, y: 195, width: 84, height: 20, initialRotation: -0.4 },
     ],
     bridges: [
       {
@@ -197,8 +197,8 @@ export const LEVEL_CONFIGS = Object.freeze([
         y: 205,
         width: 15,
         height: 72,
-        safeStart: 0.4,
-        safeEnd: 0.86,
+        safeStart: 0.52,
+        safeEnd: 0.98,
       },
     ],
     obstacles: [
