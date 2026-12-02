@@ -37,3 +37,41 @@ canvas {
   outline: 1px solid #28616b;
   background: #092733;
 }
+
+.audio-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  color: #b9e8ef;
+}
+
+.audio-controls p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.audio-toggle {
+  border: 1px solid #63cbd7;
+  border-radius: 6px;
+  padding: 8px 14px;
+  background: #103c4c;
+  color: #edffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.audio-toggle:hover {
+  background: #19566a;
+}
+
+.audio-toggle:focus-visible {
+  outline: 3px solid #fff0a8;
+  outline-offset: 3px;
+}
+
+.audio-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}

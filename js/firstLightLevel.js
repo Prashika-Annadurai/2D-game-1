@@ -795,6 +795,7 @@ export class FirstLightLevel {
   #hit = false;
   #blockedReason = null;
   #alignmentHint = "";
+  #reflectionCount = 0;
   #registeredObjects = [];
   #timeSinceStart = 0;
 
@@ -896,6 +897,10 @@ export class FirstLightLevel {
 
   get blockedReason() {
     return this.#blockedReason;
+  }
+
+  get reflectionCount() {
+    return this.#reflectionCount;
   }
 
   get hudContent() {
@@ -1104,6 +1109,7 @@ export class FirstLightLevel {
     let direction = 0;
     let usedRayCount = 0;
     let reflectionCount = 0;
+    this.#reflectionCount = 0;
     const visitedMirrors = new Set();
     const passedBridges = new Set();
     let lastMirrorIndex = null;
@@ -1360,6 +1366,7 @@ export class FirstLightLevel {
         y: nearest.y + reflectedY * RAY_ORIGIN_EPSILON,
       };
       reflectionCount += 1;
+      this.#reflectionCount = reflectionCount;
     }
 
     for (let index = usedRayCount; index < this.#rays.length; index += 1) {

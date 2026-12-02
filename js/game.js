@@ -1,6 +1,7 @@
 import { InputManager } from "./input.js";
 import { ObjectManager } from "./objectManager.js";
 import { DeviceInteraction } from "./deviceInteraction.js";
+import { AudioManager } from "./audio.js";
 import { FirstLightLevel } from "./firstLightLevel.js";
 import { HUD } from "./hud.js";
 import { LEVEL_CONFIGS, getLevelConfig, getLevelSelectionBounds } from "./levels.js";
@@ -53,10 +54,11 @@ export class Game {
   #completedLevelIds = new Set();
   #campaignNotice = "";
 
-  constructor(canvas) {
+  constructor(canvas, { audioToggleButton = null } = {}) {
     this.renderer = new Renderer(canvas);
     this.hud = new HUD(canvas.width, canvas.height);
     this.input = new InputManager(canvas);
+    this.audio = new AudioManager(audioToggleButton);
     this.objectManager = new ObjectManager();
     this.deviceInteraction = new DeviceInteraction(
       this.objectManager,
@@ -98,7 +100,7 @@ export class Game {
     return true;
   }
 
-  setState(nextState) {
+  setState(nextState, { audioFeedback = true } = {}) {
     if (!VALID_STATES.has(nextState)) {
       throw new RangeError(`Unknown game state: ${nextState}`);
     }
@@ -120,7 +122,30 @@ export class Game {
       throw new Error("Locked campaign levels cannot be started.");
     }
 
+    const previousState = this.#state;
     this.#state = nextState;
+    this.audio.setGameplayActive(nextState === GAME_STATES.PLAYING);
+    if (audioFeedback) {
+      if (nextState === GAME_STATES.PAUSED) {
+        this.audio.playPause();
+      } else if (
+        previousState === GAME_STATES.PAUSED &&
+        nextState === GAME_STATES.PLAYING
+      ) {
+        this.audio.playResume();
+      } else if (nextState === GAME_STATES.LEVEL_COMPLETE) {
+        this.audio.playLevelComplete();
+      } else if (nextState === GAME_STATES.GAME_OVER) {
+        this.audio.playGameOver();
+      } else if (
+        (previousState === GAME_STATES.MENU &&
+          nextState === GAME_STATES.PLAYING) ||
+        (previousState !== GAME_STATES.MENU &&
+          nextState === GAME_STATES.MENU)
+      ) {
+        this.audio.playMenu();
+      }
+    }
     return true;
   }
 
@@ -148,7 +173,17 @@ export class Game {
       return;
     }
 
+    const mirrorRotations = new Map(
+      this.#level.mirrors.map((mirror) => [mirror, mirror.rotation]),
+    );
     this.deviceInteraction.update(deltaTime);
+    if (
+      this.#level.mirrors.some(
+        (mirror) => mirror.rotation !== mirrorRotations.get(mirror),
+      )
+    ) {
+      this.audio.playMirrorRotation();
+    }
     this.objectManager.update(deltaTime);
     this.opticalNetwork.update();
     this.renderer.update(deltaTime);
@@ -156,7 +191,15 @@ export class Game {
     const tiltInput =
       Number(this.input.isKeyPressed("KeyD")) -
       Number(this.input.isKeyPressed("KeyA"));
+    const previousReflectionCount = this.#level.reflectionCount;
+    const crystalWasIlluminated = this.#level.crystal.illuminated;
     const completed = this.#level.update(deltaTime, tiltInput);
+    if (this.#level.reflectionCount > previousReflectionCount) {
+      this.audio.playReflection();
+    }
+    if (!crystalWasIlluminated && this.#level.crystal.illuminated) {
+      this.audio.playCrystalActivation();
+    }
     if (this.#level.failed) {
       this.setState(GAME_STATES.GAME_OVER);
     } else if (completed) {
@@ -217,6 +260,10 @@ export class Game {
   };
 
   #handleStateInput() {
+    if (this.input.wasKeyPressed("KeyM")) {
+      this.audio.toggleMuted();
+    }
+
     const startPressed =
       this.input.wasKeyPressed("Enter") ||
       this.input.wasKeyPressed("NumpadEnter") ||
@@ -335,8 +382,12 @@ export class Game {
       return false;
     }
 
+    const selectionChanged = this.#selectedLevelId !== levelId;
     this.#selectedLevelId = levelId;
     this.#campaignNotice = "";
+    if (selectionChanged) {
+      this.audio.playMenu();
+    }
     return true;
   }
 
@@ -369,8 +420,9 @@ export class Game {
   #restartActiveLevel() {
     this.#loadLevel(this.#activeLevelId);
     if (this.#state !== GAME_STATES.PLAYING) {
-      this.setState(GAME_STATES.PLAYING);
+      this.setState(GAME_STATES.PLAYING, { audioFeedback: false });
     }
+    this.audio.playRestart();
   }
 
   #recordLevelCompletion() {

@@ -186,7 +186,7 @@ export const LEVEL_CONFIGS = Object.freeze([
     maxRayDistance: 1300,
     mirrors: [
       { id: "level-5-mirror-1", x: 193, y: 310, width: 84, height: 20, initialRotation: 0.15 },
-      { id: "level-5-mirror-2", x: 373, y: 230, width: 84, height: 20, initialRotation: -0.35 },
+      { id: "level-5-mirror-2", x: 373, y: 230, width: 84, height: 20, initialRotation: 0 },
       { id: "level-5-mirror-3", x: 553, y: 290, width: 84, height: 20, initialRotation: 0.4 },
       { id: "level-5-mirror-4", x: 718, y: 195, width: 84, height: 20, initialRotation: -0.4 },
     ],
